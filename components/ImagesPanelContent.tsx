@@ -26,6 +26,9 @@ interface Props {
   onAddFiles: (files: File[]) => void;
   onRemoveItem: (id: string) => void;
   onStart: () => void;
+  /** Vuelve a poner en pendiente lo ya procesado (listo/error/omitido),
+      para reprocesar con los ajustes actuales. */
+  onResetResults: () => void;
   onSplit: () => void;
   onCancel: () => void;
   onDownload: () => void;
@@ -59,6 +62,7 @@ export default function ImagesPanelContent({
   onAddFiles,
   onRemoveItem,
   onStart,
+  onResetResults,
   onSplit,
   onCancel,
   onDownload,
@@ -137,7 +141,7 @@ export default function ImagesPanelContent({
                   </div>
                   <div>
                     <dt className="font-semibold">Memoria est. de decodificación</dt>
-                    <dd>{formatBytes(batchSummary.estimatedDecodeBytes)}</dd>
+                    <dd>{formatBytes(batchSummary.totalDecodeBytes)}</dd>
                   </div>
                   <div>
                     <dt className="font-semibold">Tiempo estimado</dt>
@@ -261,10 +265,14 @@ export default function ImagesPanelContent({
                     className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800"
                     role="alert"
                   >
-                    ⏳ Sigue trabajando, no cierres la pestaña… El procesamiento está
-                    tardando más de lo normal, probablemente por imágenes grandes o muchas
-                    imágenes. Puedes esperar o cancelar: lo ya procesado se conserva y se
-                    puede descargar.
+                    <span className="block font-bold">
+                      ⏳ Sigue trabajando, no cierres la pestaña…
+                    </span>
+                    <span className="mt-1 block">
+                      Tarda más de lo normal, probablemente por imágenes grandes o muchas
+                      imágenes. Puedes esperar o cancelar: lo ya procesado se conserva y se
+                      puede descargar.
+                    </span>
                   </p>
                 )}
                 {heartbeat && !slow && (
@@ -338,6 +346,25 @@ export default function ImagesPanelContent({
               : "Procesando…"
             : "▶ Iniciar"}
         </button>
+        {/* Sin pendientes pero con resultados: cambiar ajustes ya no deja
+            Iniciar deshabilitado sin salida. Este botón vuelve a poner
+            las imágenes en pendiente para reprocesarlas con los ajustes
+            actuales (los resultados anteriores se descartan). */}
+        {!processing && batchSummary.candidates.length === 0 && readyCount > 0 && (
+          <>
+            <button
+              type="button"
+              onClick={onResetResults}
+              className="mt-2 w-full rounded-xl border-2 border-cyan-600 bg-white px-6 py-2.5 text-sm font-bold text-cyan-700 shadow-sm hover:bg-cyan-50"
+            >
+              ↻ Volver a procesar con los ajustes actuales
+            </button>
+            <p className="mt-1 text-center text-[11px] text-slate-500">
+              Ya procesaste estas imágenes con otros ajustes. Al volver a procesar, los
+              resultados anteriores se descartan.
+            </p>
+          </>
+        )}
         <div className="mt-2 flex gap-2">
           <button
             type="button"

@@ -302,12 +302,19 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
                 aria-hidden
               />
             )}
-            <span className="absolute left-1 top-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-white">
-              Antes
-            </span>
-            <span className="absolute right-1 top-1 rounded bg-cyan-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-              Después
-            </span>
+            {/* Etiquetas de esquina: solo la del lado que se está viendo
+                (en modo único la otra se ocultaba el lado, pero la
+                etiqueta se quedaba). */}
+            {mode !== "despues" && (
+              <span className="absolute left-1 top-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                Antes
+              </span>
+            )}
+            {mode !== "antes" && (
+              <span className="absolute right-1 top-1 rounded bg-cyan-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                Después
+              </span>
+            )}
             {/* Velo sobre el lado «Después» mientras se regenera la preview
                 con quitar fondo (la inferencia tarda varios segundos). */}
             {updating && !processing && settings.removeBackground && mode !== "antes" && (

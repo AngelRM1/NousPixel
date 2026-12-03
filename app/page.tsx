@@ -254,6 +254,37 @@ export default function Home() {
     setPreviewId(null);
   }, [items]);
 
+  /**
+   * Volver a procesar: las imágenes ya listas, con error u omitidas
+   * vuelven a «pendiente» para procesarlas de nuevo con los ajustes
+   * actuales. Sin esto, tras un lote Iniciar quedaba deshabilitado
+   * («0 válidas para procesar») y la única salida era volver a subir
+   * las imágenes. Se liberan los resultados anteriores (sus URLs) para
+   * no ofrecer descargas con ajustes viejos.
+   */
+  const resetResults = useCallback(() => {
+    setItems((prev) =>
+      prev.map((i) => {
+        if (i.status !== "listo" && i.status !== "error" && i.status !== "omitido") return i;
+        if (i.resultUrl) URL.revokeObjectURL(i.resultUrl);
+        return {
+          ...i,
+          status: "pendiente" as const,
+          error: undefined,
+          resultBlob: undefined,
+          resultUrl: undefined,
+          resultName: undefined,
+          resultSize: undefined,
+          resultWidth: undefined,
+          resultHeight: undefined,
+        };
+      }),
+    );
+    setNotice(null);
+    setSummary(null);
+    setSplitConfirmed(false);
+  }, []);
+
   /** Imagen de la vista previa: la elegida, o la primera si se quitó. */
   const previewSelectedId = items.some((i) => i.id === previewId)
     ? previewId
@@ -302,8 +333,18 @@ export default function Home() {
           i.status === "pendiente" ? { ...i, status: "error" as const, error: outputError } : i,
         );
         setItems(working);
-        setSummary(`0 procesadas, ${working.filter((i) => i.status === "error").length} con error. Motivo: ${outputError}`);
-        setNotice("⚠️ No se pudo procesar ninguna imagen: el formato de salida no está soportado en este navegador.");
+        // El resumen cuenta también lo ya listo de antes: sin eso, tras
+        // un lote anterior decía «0 procesadas» aunque la lista siguiera
+        // mostrando resultados válidos.
+        const readyBefore = working.filter((i) => i.status === "listo").length;
+        const errorsNow = working.filter((i) => i.status === "error").length;
+        setSummary(
+          `${readyBefore > 0 ? `${readyBefore} listas de antes · ` : ""}0 procesadas en este intento · ${errorsNow} con error. Motivo: ${outputError}`,
+        );
+        setNotice(
+          "⚠️ No se pudo procesar ninguna imagen: el formato de salida no está soportado en este navegador." +
+            (readyBefore > 0 ? " Los resultados anteriores se conservan y se pueden descargar." : ""),
+        );
         return;
       }
       // Quitar fondo ya está integrado: si el modelo falla, cada imagen
@@ -343,9 +384,12 @@ export default function Home() {
 
       if (eligible.length === 0) {
         setItems(working);
+        const readyBefore = working.filter((i) => i.status === "listo").length;
         const failed = working.filter((i) => i.status === "error").length;
         const omitted = working.filter((i) => i.status === "omitido").length;
-        setSummary(`0 procesadas, ${failed} con error, ${omitted} omitidas. Revisa los motivos en cada imagen.`);
+        setSummary(
+          `${readyBefore > 0 ? `${readyBefore} listas de antes · ` : ""}0 procesadas en este intento · ${failed} con error · ${omitted} omitidas. Revisa los motivos en cada imagen.`,
+        );
         setNotice("⚠️ No quedó ninguna imagen válida para procesar.");
         return;
       }
@@ -573,6 +617,7 @@ export default function Home() {
             onDownload={handleDownload}
             onClear={clearAll}
             onShowDonations={() => setShowDonations(true)}
+            onResetResults={resetResults}
             onHide={() => setLeftOpen(false)}
           />
         </aside>
@@ -679,6 +724,7 @@ export default function Home() {
                   onDownload={handleDownload}
                   onClear={clearAll}
                   onShowDonations={() => setShowDonations(true)}
+                  onResetResults={resetResults}
                 />
               </MobileSection>
 
@@ -732,15 +778,25 @@ export default function Home() {
               <div className="mx-auto flex max-w-2xl gap-2">
                 <button
                   type="button"
-                  onClick={() => void startProcessing()}
-                  disabled={processing || batchSummary.candidates.length === 0 || batchSummary.blocked}
+                  onClick={
+                    !processing && batchSummary.candidates.length === 0 && readyCount > 0
+                      ? resetResults
+                      : () => void startProcessing()
+                  }
+                  disabled={
+                    processing ||
+                    (batchSummary.candidates.length === 0 && readyCount === 0) ||
+                    (batchSummary.candidates.length > 0 && batchSummary.blocked)
+                  }
                   className="flex-1 rounded-xl bg-cyan-600 px-6 py-3 text-base font-bold text-white shadow hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {processing
                     ? settings.removeBackground
                       ? "Quitando fondo…"
                       : "Procesando…"
-                    : "▶ Iniciar"}
+                    : !processing && batchSummary.candidates.length === 0 && readyCount > 0
+                      ? "↻ Volver a procesar"
+                      : "▶ Iniciar"}
                 </button>
                 <button
                   type="button"

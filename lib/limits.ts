@@ -81,6 +81,10 @@ export interface BatchSummary {
   totalMegapixels: number;
   /** Suma de la memoria estimada de decodificación (w×h×4) de las candidatas. */
   estimatedDecodeBytes: number;
+  /** Suma de la memoria estimada de decodificación (w×h×4) de TODAS las
+      cargadas, procesadas o no: es la que se muestra en el resumen, para
+      que no marque 0 B cuando ya no quedan pendientes. */
+  totalDecodeBytes: number;
   /** Tiempo estimado orientativo en segundos (MP candidatas × 0,5 s). */
   estimatedSeconds: number;
   /** Imágenes que pueden procesarse (sin error y sin superar el límite individual). */
@@ -131,6 +135,7 @@ export function summarizeBatch(items: ImageItem[]): BatchSummary {
   const candidateBytes = candidates.reduce((sum, i) => sum + i.file.size, 0);
   const candidateMp = candidates.reduce((sum, i) => sum + megapixelsOf(i), 0);
   const estimatedDecodeBytes = candidates.reduce((sum, i) => sum + decodeMemoryBytesOf(i), 0);
+  const totalDecodeBytes = items.reduce((sum, i) => sum + decodeMemoryBytesOf(i), 0);
   const estimatedSeconds = candidateMp * ESTIMATED_SECONDS_PER_MEGAPIXEL;
 
   // Límites duros de lote (sobre candidatas).
@@ -185,6 +190,7 @@ export function summarizeBatch(items: ImageItem[]): BatchSummary {
     totalBytes,
     totalMegapixels,
     estimatedDecodeBytes,
+    totalDecodeBytes,
     estimatedSeconds,
     candidates,
     individualOmitted,

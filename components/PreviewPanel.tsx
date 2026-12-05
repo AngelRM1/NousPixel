@@ -2,11 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import Spinner from "@/components/Spinner";
+import { maskHasStrokes } from "@/lib/objectRemoval";
 import { generatePreview, PREVIEW_MAX_SIDE, type PreviewResult } from "@/lib/preview";
 import { formatBytes, savedPercent, type EditorSettings, type ImageItem } from "@/lib/types";
 import type { ModelStatus } from "@/lib/backgroundRemoval";
 
 type ViewMode = "slider" | "antes" | "despues";
+
+/** Rectángulo de la imagen tal como se ve (object-contain) dentro del
+    comparador: la máscara de borrado se pinta sobre ese rectángulo. */
+interface OverlayRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 interface Props {
   items: ImageItem[];
@@ -27,12 +37,27 @@ interface Props {
   modelStatus?: ModelStatus;
   /** Eliminar una imagen de la lista (botón × en cada miniatura). */
   onRemove?: (id: string) => void;
+  /** Quitar elementos: pintar la máscara sobre la imagen original. */
+  eraseActive?: boolean;
+  /** Máscara actual de la imagen seleccionada (negro = conservar,
+      blanco = borrar). */
+  eraseMask?: HTMLCanvasElement | null;
+  /** Sube al limpiar la máscara o al cambiar de imagen: repinta el velo. */
+  eraseMaskVersion?: number;
+  /** Tamaño del pincel en píxeles de pantalla. */
+  eraseBrushSize?: number;
+  eraseMode?: "add" | "erase";
+  /** Avisa cuando la máscara pasa a tener (o dejar de tener) trazos. */
+  onMaskChange?: (hasMask: boolean) => void;
+  /** Recorte libre: la zona dibujada sobre la imagen original (coords
+      normalizadas 0..1) o null para quitar el recorte de esta imagen. */
+  onFreeCropChange?: (rect: { x: number; y: number; w: number; h: number } | null) => void;
 }
 
 /** Retraso para regenerar la preview al cambiar la configuración. */
 const PREVIEW_DEBOUNCE_MS = 300;
 
-export default function PreviewPanel({ items, selectedId, onSelect, settings, processing, fill, bare, modelStatus, onRemove }: Props) {
+export default function PreviewPanel({ items, selectedId, onSelect, settings, processing, fill, bare, modelStatus, onRemove, eraseActive, eraseMask, eraseMaskVersion, eraseBrushSize, eraseMode, onMaskChange, onFreeCropChange }: Props) {
   const selected = items.find((i) => i.id === selectedId) ?? items[0] ?? null;
   const [mode, setMode] = useState<ViewMode>("slider");
   const [pos, setPos] = useState(50);
@@ -43,6 +68,159 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
   // Generación en curso: solo la última vale; las anteriores se descartan.
   const generationRef = useRef(0);
   const resultUrlRef = useRef<string | null>(null);
+
+  // --- Editor de máscara de «Quitar elementos» ---
+  const comparatorRef = useRef<HTMLDivElement | null>(null);
+  const overlayRef = useRef<HTMLCanvasElement | null>(null);
+  const [overlayRect, setOverlayRect] = useState<OverlayRect | null>(null);
+  const paintingRef = useRef(false);
+  const lastPointRef = useRef<{ x: number; y: number } | null>(null);
+  const notifiedMaskRef = useRef(false);
+
+  // Al pintar se trabaja sobre la imagen original: forzar el modo Antes
+  // y no dejar cambiar de vista mientras el pincel está activo.
+  useEffect(() => {
+    if (eraseActive) setMode("antes");
+  }, [eraseActive]);
+
+  // --- Recorte libre: arrastrar un rectángulo sobre la imagen original ---
+  const [cropActive, setCropActive] = useState(false);
+  const cropOverlayRef = useRef<HTMLCanvasElement | null>(null);
+  const cropDragRef = useRef<{ startX: number; startY: number; curX: number; curY: number } | null>(null);
+  const [cropDragVersion, setCropDragVersion] = useState(0);
+
+  // Al recortar también se trabaja sobre la imagen original.
+  useEffect(() => {
+    if (cropActive) setMode("antes");
+  }, [cropActive]);
+
+  const drawCropOverlay = () => {
+    const overlay = cropOverlayRef.current;
+    if (!overlay || !overlayRect) return;
+    const ctx = overlay.getContext("2d");
+    if (!ctx) return;
+    const W = overlay.width;
+    const H = overlay.height;
+    ctx.clearRect(0, 0, W, H);
+    let rect: { x: number; y: number; w: number; h: number } | null = null;
+    const drag = cropDragRef.current;
+    if (drag) {
+      rect = {
+        x: Math.max(0, Math.min(drag.startX, drag.curX)),
+        y: Math.max(0, Math.min(drag.startY, drag.curY)),
+        w: Math.abs(drag.curX - drag.startX),
+        h: Math.abs(drag.curY - drag.startY),
+      };
+    } else if (selected?.freeCrop) {
+      rect = {
+        x: selected.freeCrop.x * W,
+        y: selected.freeCrop.y * H,
+        w: selected.freeCrop.w * W,
+        h: selected.freeCrop.h * H,
+      };
+    }
+    if (!rect || rect.w <= 0 || rect.h <= 0) return;
+    // Oscurecer lo que queda fuera del rectángulo.
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.fillRect(0, 0, W, rect.y);
+    ctx.fillRect(0, rect.y + rect.h, W, H - (rect.y + rect.h));
+    ctx.fillRect(0, rect.y, rect.x, rect.h);
+    ctx.fillRect(rect.x + rect.w, rect.y, W - (rect.x + rect.w), rect.h);
+    // Borde discontinuo del recorte.
+    ctx.strokeStyle = "#0891b2";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+    ctx.setLineDash([]);
+  };
+  useEffect(() => {
+    drawCropOverlay();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cropActive, overlayRect, selected?.freeCrop, cropDragVersion]);
+
+  // Rectángulo de la imagen visible (object-contain) dentro del
+  // comparador: se recalcula al cambiar el tamaño o la imagen.
+  useEffect(() => {
+    const el = comparatorRef.current;
+    if (!el || !selected) {
+      setOverlayRect(null);
+      return;
+    }
+    const update = () => {
+      const cw = el.clientWidth;
+      const ch = el.clientHeight;
+      if (cw === 0 || ch === 0 || selected.width <= 0 || selected.height <= 0) {
+        setOverlayRect(null);
+        return;
+      }
+      const aspect = selected.width / selected.height;
+      let w = cw;
+      let h = w / aspect;
+      if (h > ch) {
+        h = ch;
+        w = h * aspect;
+      }
+      setOverlayRect({ x: (cw - w) / 2, y: (ch - h) / 2, w, h });
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [selected?.id, selected?.width, selected?.height, result?.url]);
+
+  // Repintar el velo rojo de la máscara sobre la imagen.
+  const drawOverlay = () => {
+    const overlay = overlayRef.current;
+    if (!overlay || !overlayRect || !eraseMask) return;
+    const ctx = overlay.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, overlay.width, overlay.height);
+    ctx.drawImage(eraseMask, 0, 0, overlay.width, overlay.height);
+    ctx.globalCompositeOperation = "source-in";
+    ctx.fillStyle = "rgba(239, 68, 68, 0.55)";
+    ctx.fillRect(0, 0, overlay.width, overlay.height);
+    ctx.globalCompositeOperation = "source-over";
+  };
+  useEffect(() => {
+    notifiedMaskRef.current = false;
+    drawOverlay();
+    // drawOverlay lee refs: se relanza al cambiar la máscara, su
+    // versión o el rectángulo visible.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eraseActive, eraseMask, eraseMaskVersion, overlayRect]);
+
+  const paintStroke = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const mask = eraseMask;
+    const overlay = overlayRef.current;
+    if (!mask || !overlay || !overlayRect || overlayRect.w <= 0) return;
+    const ctx = mask.getContext("2d");
+    if (!ctx) return;
+    const rect = overlay.getBoundingClientRect();
+    const dx = e.clientX - rect.left;
+    const dy = e.clientY - rect.top;
+    const mx = (dx / rect.width) * mask.width;
+    const my = (dy / rect.height) * mask.height;
+    const brush = Math.max(
+      1,
+      (eraseBrushSize ?? 30) * (mask.width / rect.width),
+    );
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = eraseMode === "erase" ? "#000000" : "#ffffff";
+    ctx.lineWidth = brush;
+    const last = lastPointRef.current;
+    ctx.beginPath();
+    if (last) ctx.moveTo(last.x, last.y);
+    else ctx.moveTo(mx, my);
+    ctx.lineTo(mx, my);
+    ctx.stroke();
+    lastPointRef.current = { x: mx, y: my };
+    drawOverlay();
+    if (!notifiedMaskRef.current) {
+      notifiedMaskRef.current = true;
+      onMaskChange?.(true);
+    }
+  };
 
   // Al desmontar, liberar la URL de la preview.
   useEffect(() => {
@@ -107,8 +285,10 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
     // se observa aparte: cuando el modelo de quitar fondo pasa a
     // «ready», la preview se regenera sola con el fondo ya quitado
     // (antes, la primera generación fallaba y nada la volvía a lanzar).
+    // editedVersion sube en cada Quitar/Deshacer/Restablecer de
+    // «Quitar elementos»: la fuente editada cambia y hay que regenerar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id, selected?.file.name, settings, processing, modelStatus?.state]);
+  }, [selected?.id, selected?.file.name, selected?.editedVersion, settings, processing, modelStatus?.state]);
 
   if (items.length === 0 || !selected) return null;
 
@@ -225,7 +405,7 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
       {result && !error && (
         <>
           {/* Botones de vista: Antes / Después / Comparar */}
-          <div className="mt-3 flex gap-2" role="group" aria-label="Modo de vista previa">
+          <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Modo de vista previa">
             {(
               [
                 ["antes", "Antes"],
@@ -237,8 +417,10 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
                 key={value}
                 type="button"
                 onClick={() => setMode(value)}
+                disabled={eraseActive || cropActive}
+                title={eraseActive || cropActive ? "Mientras editas sobre la imagen original se muestra solo esa vista" : undefined}
                 aria-pressed={mode === value}
-                className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${
+                className={`rounded-lg px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
                   mode === value
                     ? "bg-cyan-600 text-white"
                     : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
@@ -247,7 +429,45 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
                 {label}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setCropActive((v) => !v)}
+              disabled={eraseActive || processing}
+              title="Arrastra sobre la imagen original para recortar justo esa zona (por imagen)"
+              aria-pressed={cropActive}
+              className={`rounded-lg px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+                cropActive
+                  ? "bg-cyan-600 text-white"
+                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              ✂️ Recorte libre
+            </button>
           </div>
+          {eraseActive && (
+            <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-800" role="status">
+              🖌️ Pinta sobre la imagen original lo que quieras quitar. El pincel marca
+              en rojo la zona a borrar; después pulsa «Quitar» en Ajustes.
+            </p>
+          )}
+          {cropActive && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-cyan-50 px-3 py-2 text-sm font-medium text-cyan-800" role="status">
+              <span>
+                ✂️ Arrastra sobre la imagen original para elegir la zona a recortar. Al
+                soltar, el recorte se aplica a esta imagen (tiene prioridad sobre la
+                proporción de recorte).
+              </span>
+              {selected.freeCrop && (
+                <button
+                  type="button"
+                  onClick={() => onFreeCropChange?.(null)}
+                  className="shrink-0 rounded-lg border border-cyan-600 bg-white px-2 py-1 text-xs font-bold text-cyan-700 hover:bg-cyan-100"
+                >
+                  Quitar recorte
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Comparador: original a la izquierda (Antes), procesada a la
               derecha (Después), como indican las etiquetas. Antes estaban
@@ -255,6 +475,7 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
               a la derecha, así que con el fondo quitado el lado «Antes»
               mostraba la transparencia y el «Después» el fondo blanco. */}
           <div
+            ref={comparatorRef}
             className={`relative mt-3 w-full cursor-ew-resize touch-none overflow-hidden rounded-lg select-none ${
               fill ? "min-h-60 flex-1 checkerboard" : "h-72 checkerboard sm:h-96"
             }`}
@@ -330,6 +551,107 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
                   </span>
                 </div>
               </div>
+            )}
+            {/* Velo del pincel de «Quitar elementos»: cubre justo la imagen
+                visible y captura el puntero (el deslizador queda debajo). */}
+            {eraseActive && overlayRect && overlayRect.w > 0 && overlayRect.h > 0 && (
+              <canvas
+                ref={overlayRef}
+                width={Math.max(1, Math.round(overlayRect.w))}
+                height={Math.max(1, Math.round(overlayRect.h))}
+                className="absolute z-20 cursor-crosshair touch-none"
+                style={{
+                  left: overlayRect.x,
+                  top: overlayRect.y,
+                  width: overlayRect.w,
+                  height: overlayRect.h,
+                }}
+                aria-label="Pinta sobre la imagen lo que quieras quitar"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
+                  paintingRef.current = true;
+                  lastPointRef.current = null;
+                  paintStroke(e);
+                }}
+                onPointerMove={(e) => {
+                  if (!paintingRef.current) return;
+                  e.stopPropagation();
+                  paintStroke(e);
+                }}
+                onPointerUp={(e) => {
+                  e.stopPropagation();
+                  paintingRef.current = false;
+                  lastPointRef.current = null;
+                }}
+                onPointerCancel={() => {
+                  paintingRef.current = false;
+                  lastPointRef.current = null;
+                }}
+              />
+            )}
+            {/* Velo del recorte libre: cubre justo la imagen visible y
+                captura el puntero para arrastrar el rectángulo. */}
+            {cropActive && overlayRect && overlayRect.w > 0 && overlayRect.h > 0 && (
+              <canvas
+                ref={cropOverlayRef}
+                width={Math.max(1, Math.round(overlayRect.w))}
+                height={Math.max(1, Math.round(overlayRect.h))}
+                className="absolute z-20 cursor-crosshair touch-none"
+                style={{
+                  left: overlayRect.x,
+                  top: overlayRect.y,
+                  width: overlayRect.w,
+                  height: overlayRect.h,
+                }}
+                aria-label="Arrastra sobre la imagen para elegir la zona a recortar"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  const overlay = cropOverlayRef.current;
+                  if (!overlay) return;
+                  const rect = overlay.getBoundingClientRect();
+                  const px = e.clientX - rect.left;
+                  const py = e.clientY - rect.top;
+                  cropDragRef.current = { startX: px, startY: py, curX: px, curY: py };
+                  (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
+                  setCropDragVersion((v) => v + 1);
+                }}
+                onPointerMove={(e) => {
+                  const drag = cropDragRef.current;
+                  if (!drag) return;
+                  e.stopPropagation();
+                  const overlay = cropOverlayRef.current;
+                  if (!overlay) return;
+                  const rect = overlay.getBoundingClientRect();
+                  drag.curX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+                  drag.curY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+                  setCropDragVersion((v) => v + 1);
+                }}
+                onPointerUp={(e) => {
+                  e.stopPropagation();
+                  const drag = cropDragRef.current;
+                  cropDragRef.current = null;
+                  const overlay = cropOverlayRef.current;
+                  if (!drag || !overlay) return;
+                  const w = Math.abs(drag.curX - drag.startX);
+                  const h = Math.abs(drag.curY - drag.startY);
+                  // Un clic sin arrastrar no es un recorte.
+                  if (w < 8 || h < 8) {
+                    setCropDragVersion((v) => v + 1);
+                    return;
+                  }
+                  onFreeCropChange?.({
+                    x: Math.max(0, Math.min(drag.startX, drag.curX)) / overlay.width,
+                    y: Math.max(0, Math.min(drag.startY, drag.curY)) / overlay.height,
+                    w: w / overlay.width,
+                    h: h / overlay.height,
+                  });
+                }}
+                onPointerCancel={() => {
+                  cropDragRef.current = null;
+                  setCropDragVersion((v) => v + 1);
+                }}
+              />
             )}
           </div>
 

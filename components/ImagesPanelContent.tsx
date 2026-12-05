@@ -25,6 +25,10 @@ interface Props {
   modelStatus: ModelStatus;
   onAddFiles: (files: File[]) => void;
   onRemoveItem: (id: string) => void;
+  /** Mover una imagen arrastrando (el orden manda en renombrado y ZIP). */
+  onReorder: (fromId: string, toId: string) => void;
+  /** Pegar una imagen desde el portapapeles (Ctrl+V). */
+  onPaste: () => void;
   onStart: () => void;
   /** Vuelve a poner en pendiente lo ya procesado (listo/error/omitido),
       para reprocesar con los ajustes actuales. */
@@ -32,6 +36,8 @@ interface Props {
   onSplit: () => void;
   onCancel: () => void;
   onDownload: () => void;
+  /** Descargar las procesadas en un PDF (una imagen por página). */
+  onDownloadPdf: () => void;
   onClear: () => void;
   onShowDonations: () => void;
   /** Solo en escritorio: muestra el encabezado con el botón Ocultar. */
@@ -61,11 +67,14 @@ export default function ImagesPanelContent({
   modelStatus,
   onAddFiles,
   onRemoveItem,
+  onReorder,
+  onPaste,
   onStart,
   onResetResults,
   onSplit,
   onCancel,
   onDownload,
+  onDownloadPdf,
   onClear,
   onShowDonations,
   onHide,
@@ -88,6 +97,18 @@ export default function ImagesPanelContent({
         )}
         <div className="mt-3">
           <UploadArea onFiles={onAddFiles} disabled={processing} />
+          <button
+            type="button"
+            onClick={onPaste}
+            disabled={processing}
+            title="Pega una imagen copiada (captura de pantalla o desde otra app)"
+            className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            📋 Pegar desde el portapapeles (Ctrl+V)
+          </button>
+          <p className="mt-1 text-center text-[11px] text-slate-500">
+            También puedes pulsar Ctrl+V (o ⌘V en Mac) en cualquier parte de la página.
+          </p>
         </div>
 
         {items.length > 0 && (
@@ -203,7 +224,7 @@ export default function ImagesPanelContent({
               </div>
             )}
 
-            <ImageList items={items} onRemove={onRemoveItem} disabled={processing} />
+            <ImageList items={items} onRemove={onRemoveItem} disabled={processing} onReorder={onReorder} />
 
             {processing && progress.total > 0 && (
               <div className="mt-4 rounded-2xl border border-cyan-200 bg-cyan-50 p-4">
@@ -377,6 +398,16 @@ export default function ImagesPanelContent({
           </button>
           <button
             type="button"
+            onClick={onDownloadPdf}
+            disabled={processing || readyCount === 0}
+            title="Un PDF con las imágenes procesadas, una por página"
+            className="flex-1 rounded-xl border-2 border-emerald-600 bg-white px-6 py-2.5 text-sm font-bold text-emerald-700 shadow-sm hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            📄 Descargar PDF
+            {readyCount > 0 ? ` (${readyCount})` : ""}
+          </button>
+          <button
+            type="button"
             onClick={onClear}
             disabled={processing}
             className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
@@ -386,7 +417,7 @@ export default function ImagesPanelContent({
         </div>
         <p className="mt-2 text-center text-[11px] text-slate-500">
           Con 1 imagen se descarga el archivo directo; con varias, un ZIP con todas las
-          procesadas.
+          procesadas. El PDF lleva una imagen por página, del tamaño de cada resultado.
         </p>
         <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
           <button
@@ -396,7 +427,7 @@ export default function ImagesPanelContent({
           >
             💛 Apoyar NousPixel
           </button>
-          <span className="text-[10px] text-slate-400">Next.js + Canvas + JSZip</span>
+          <span className="text-[10px] text-slate-400">Next.js + Canvas + JSZip + jsPDF</span>
         </div>
       </div>
     </>

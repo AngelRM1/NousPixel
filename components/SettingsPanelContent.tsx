@@ -3,6 +3,7 @@
 import RenamePanel from "@/components/RenamePanel";
 import SettingsPanel from "@/components/SettingsPanel";
 import type { ModelStatus } from "@/lib/backgroundRemoval";
+import type { EraseEngine, EraseStatus } from "@/lib/objectRemoval";
 import type { EditorSettings, ImageItem } from "@/lib/types";
 
 interface Props {
@@ -12,6 +13,28 @@ interface Props {
   processing: boolean;
   modelStatus: ModelStatus;
   renameInfo: { names: string[]; error?: string };
+  /** Quitar elementos (borrador): lo lleva page.tsx, se reenvía tal cual. */
+  erase?: {
+    active: boolean;
+    onActiveChange: (active: boolean) => void;
+    engine: EraseEngine;
+    onEngineChange: (engine: EraseEngine) => void;
+    brushSize: number;
+    onBrushSizeChange: (size: number) => void;
+    mode: "add" | "erase";
+    onModeChange: (mode: "add" | "erase") => void;
+    hasMask: boolean;
+    hasEdit: boolean;
+    canUndo: boolean;
+    busy: boolean;
+    lamaAvailable: boolean;
+    lamaUnavailableReason?: string;
+    status: EraseStatus;
+    onApply: () => void;
+    onClearMask: () => void;
+    onUndo: () => void;
+    onResetOriginal: () => void;
+  };
   /** Solo en escritorio: muestra el encabezado con el botón Ocultar. */
   onHide?: () => void;
 }
@@ -28,6 +51,7 @@ export default function SettingsPanelContent({
   processing,
   modelStatus,
   renameInfo,
+  erase,
   onHide,
 }: Props) {
   return (
@@ -48,8 +72,10 @@ export default function SettingsPanelContent({
         {items.length === 0 ? (
           <p className="mt-3 text-sm text-slate-500">
             Carga imágenes para ajustar el formato, la resolución, la compresión, quitar
-            el fondo, recortar, rotar, aplicar filtros, renombrar por lote y añadir marca
-            de agua.
+            el fondo, quitar elementos, recortar (también libre, arrastrando sobre la vista
+            previa), rotar y enderezar, aplicar filtros, renombrar por lote, encajar en
+            cuadrado, poner marco y añadir marca de agua. También puedes pegar imágenes
+            con Ctrl+V y descargar los resultados en ZIP o en PDF.
           </p>
         ) : (
           <>
@@ -59,6 +85,8 @@ export default function SettingsPanelContent({
                 onChange={onSettingsChange}
                 disabled={processing}
                 modelStatus={modelStatus}
+                erase={erase}
+                hasFreeCrop={items.some((i) => i.freeCrop)}
               />
             </div>
 
@@ -81,6 +109,10 @@ export default function SettingsPanelContent({
                 Quitar fondo: modelo ISNet general-use int8 (ORMBG, Apache-2.0, de Qin et
                 al. 2022) · ONNX Runtime Web (MIT). Sin @imgly/background-removal ni RMBG
                 de BRIA.
+              </p>
+              <p className="mt-1">
+                Quitar elementos: OpenCV.js 4.10.0 (Apache-2.0) · LaMa big-lama int4/int8
+                (Apache-2.0).
               </p>
             </div>
           </>

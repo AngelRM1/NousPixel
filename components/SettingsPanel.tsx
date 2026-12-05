@@ -8,7 +8,17 @@ import {
   resetBackgroundModel,
   type ModelStatus,
 } from "@/lib/backgroundRemoval";
-import { LOSSY_FORMATS } from "@/lib/imageProcessor";
+import {
+  ensureLama,
+  ensureOpenCV,
+  LAMA_MODEL_NAME,
+  LAMA_MODEL_SIZE_LABEL,
+  OPENCV_SIZE_LABEL,
+  resetEraseEngines,
+  type EraseEngine,
+  type EraseStatus,
+} from "@/lib/objectRemoval";
+import { PRESETS } from "@/lib/presets";
 import type {
   CropRatio,
   EditorSettings,
@@ -24,14 +34,40 @@ interface Props {
   disabled?: boolean;
   /** Estado de descarga del modelo de quitar fondo (lo sigue page.tsx). */
   modelStatus?: ModelStatus;
+  /** true si alguna imagen del lote tiene un recorte libre dibujado. */
+  hasFreeCrop?: boolean;
+  /** Quitar elementos (borrador): todo el estado lo lleva page.tsx. */
+  erase?: {
+    active: boolean;
+    onActiveChange: (active: boolean) => void;
+    engine: EraseEngine;
+    onEngineChange: (engine: EraseEngine) => void;
+    brushSize: number;
+    onBrushSizeChange: (size: number) => void;
+    mode: "add" | "erase";
+    onModeChange: (mode: "add" | "erase") => void;
+    hasMask: boolean;
+    hasEdit: boolean;
+    canUndo: boolean;
+    busy: boolean;
+    lamaAvailable: boolean;
+    lamaUnavailableReason?: string;
+    status: EraseStatus;
+    onApply: () => void;
+    onClearMask: () => void;
+    onUndo: () => void;
+    onResetOriginal: () => void;
+  };
 }
 
 const FORMATS: { value: OutputFormat; label: string; note: string }[] = [
+  { value: "original", label: "Original (mantener el formato)", note: "No convierte: cada imagen conserva el formato de su archivo." },
   { value: "webp", label: "WebP", note: "Recomendado: buena calidad y poco peso." },
   { value: "avif", label: "AVIF", note: "El más ligero, pero depende del navegador." },
   { value: "jpeg", label: "JPG / JPEG", note: "Compatible con todo. Sin transparencia." },
   { value: "png", label: "PNG", note: "Sin pérdida, admite transparencia. Más pesado." },
   { value: "gif", label: "GIF", note: "Paleta limitada. Canvas no lo puede exportar (ver aviso)." },
+  { value: "ico", label: "ICO (icono / favicon)", note: "Icono para webs: 16, 32 y 48 px en un solo archivo .ico." },
 ];
 
 const FILTERS: { value: FilterPreset; label: string }[] = [
@@ -54,38 +90,119 @@ const inputCls =
   "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-cyan-500 focus:outline-none disabled:opacity-60";
 const labelCls = "mb-1 block text-sm font-semibold text-slate-700";
 
+/** Botón «Por defecto»: devuelve una sección a su valor neutro (no tocar). */
+function ResetButton({ onReset, disabled }: { onReset: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onReset}
+      disabled={disabled}
+      title="Volver al valor por defecto: esta sección no tocará la imagen"
+      className="ml-2 shrink-0 rounded-lg px-2 py-0.5 text-xs font-bold text-cyan-700 hover:bg-cyan-50 disabled:opacity-50"
+    >
+      ↺ Por defecto
+    </button>
+  );
+}
+
+/** Insignia «● Configurado»: una sección resalta cuando el usuario cambió
+    algo respecto al valor neutro (por defecto), para ver de un vistazo
+    qué se va a aplicar y qué no. */
+function ConfiguredBadge() {
+  return (
+    <span className="ml-2 shrink-0 rounded-full bg-cyan-600 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-white">
+      ● Configurado
+    </span>
+  );
+}
+
 function Section({
   title,
   hint,
   onToggle,
+  onReset,
+  configured,
   children,
 }: {
   title: string;
   hint?: string;
   /** Se avisa al abrir/cerrar el colapsable (para precargar, p. ej.). */
   onToggle?: (open: boolean) => void;
+  /** Devuelve la sección a su valor neutro (no tocar). */
+  onReset?: () => void;
+  /** true si la sección tiene algo configurado (no neutro): resalta. */
+  configured?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <details
-      className="mt-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"
+      className={`mt-5 rounded-xl border px-4 py-3 ${
+        configured ? "border-cyan-400 bg-cyan-50" : "border-slate-200 bg-slate-50"
+      }`}
       onToggle={(e) => onToggle?.(e.currentTarget.open)}
     >
       <summary className="cursor-pointer text-sm font-bold text-slate-800">
         {title}
         {hint && <span className="ml-2 font-normal text-slate-500">{hint}</span>}
+        {configured && <ConfiguredBadge />}
+        {onReset && (
+          <span
+            role="button"
+            tabIndex={0}
+            onClick={(e) => {
+              // No abrir/cerrar el colapsable al pulsar el botón.
+              e.preventDefault();
+              e.stopPropagation();
+              onReset();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onReset();
+              }
+            }}
+            title="Volver al valor por defecto: esta sección no tocará la imagen"
+            className="ml-2 rounded-lg px-2 py-0.5 text-xs font-bold text-cyan-700 hover:bg-cyan-50"
+          >
+            ↺ Por defecto
+          </span>
+        )}
       </summary>
       <div className="pt-3">{children}</div>
     </details>
   );
 }
 
-export default function SettingsPanel({ settings, onChange, disabled, modelStatus }: Props) {
+export default function SettingsPanel({ settings, onChange, disabled, modelStatus, erase, hasFreeCrop }: Props) {
   const set = (patch: Partial<EditorSettings>) => onChange({ ...settings, ...patch });
-  const isLossy = LOSSY_FORMATS.includes(settings.format);
   const resize = settings.resize;
   const adj = settings.adjustments;
   const wm = settings.watermark;
+
+  // --- Qué secciones tienen algo configurado (no neutro): resaltan ---
+  const formatConfigured = settings.format !== "original";
+  const resizeConfigured = resize.kind !== "original";
+  const compressionConfigured = settings.compression !== "ninguna";
+  const targetWeightConfigured = settings.targetWeightKB !== null;
+  const colorConfigured =
+    adj.brightness !== 100 ||
+    adj.contrast !== 100 ||
+    adj.saturation !== 100 ||
+    adj.grayscale ||
+    adj.sepia;
+  const rotationConfigured =
+    settings.rotation !== 0 ||
+    settings.straighten !== 0 ||
+    settings.flipH ||
+    settings.flipV;
+  const filterConfigured = settings.filter !== "none";
+  const cropConfigured = settings.crop !== "original" || !!hasFreeCrop;
+  const fitSquareConfigured = settings.fitSquare.enabled;
+  const watermarkConfigured = wm.enabled;
+  const frameConfigured = settings.frame.enabled;
+  const jpgBgConfigured = settings.backgroundColor.toLowerCase() !== "#ffffff";
+  const bgRemovalConfigured = settings.removeBackground || settings.bgFillColor !== null;
+  const eraseConfigured = !!erase && (erase.hasMask || erase.hasEdit);
 
   const slider = (label: string, value: number, onChangeValue: (v: number) => void) => (
     <div>
@@ -109,11 +226,39 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="text-lg font-bold text-slate-900">⚙️ Configuración</h2>
 
+      {/* Presets de un toque: atajos que ajustan formato, resolución y
+          compresión; las secciones opcionales no se tocan. */}
+      <div className="mt-4">
+        <span className="text-sm font-semibold text-slate-700">⚡ Presets de un toque</span>
+        <div className="mt-1 grid grid-cols-3 gap-2">
+          {PRESETS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              disabled={disabled}
+              onClick={() => set(p.patch)}
+              title={p.detail}
+              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800 transition hover:border-amber-500 hover:bg-amber-100"
+            >
+              <span className="block">{p.label}</span>
+              <span className="block text-[11px] font-normal text-amber-700">{p.detail}</span>
+            </button>
+          ))}
+        </div>
+        <p className="mt-1 text-xs text-slate-500">
+          Cada preset es un atajo: después puedes afinar cualquier ajuste a mano.
+        </p>
+      </div>
+
       {/* Formato */}
       <div className="mt-4">
-        <label className={labelCls} htmlFor="formato">
-          Formato de salida
-        </label>
+        <div className="mb-1 flex items-center">
+          <label className="text-sm font-semibold text-slate-700" htmlFor="formato">
+            Formato de salida
+          </label>
+          {formatConfigured && <ConfiguredBadge />}
+          <ResetButton onReset={() => set({ format: "original" })} disabled={disabled} />
+        </div>
         <select
           id="formato"
           disabled={disabled}
@@ -130,6 +275,12 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         <p className="mt-1 text-xs text-slate-500">
           {FORMATS.find((f) => f.value === settings.format)?.note}
         </p>
+        {settings.format === "original" && (
+          <p className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
+            Si alguna imagen de entrada es GIF, dará error al procesar (Canvas no genera
+            GIF). Elige PNG o WebP en ese caso.
+          </p>
+        )}
         {settings.format === "gif" && (
           <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
             ⚠️ Los navegadores no pueden generar GIF desde Canvas: si eliges GIF, esa imagen
@@ -142,7 +293,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
             imagen dará error. WebP es la alternativa segura.
           </p>
         )}
-        {!isLossy && settings.format !== "gif" && (
+        {settings.format === "png" && (
           <p className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
             PNG es sin pérdida: el nivel de compresión no cambia su calidad, solo el tamaño
             por la resolución.
@@ -152,7 +303,11 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
 
       {/* Resolución */}
       <div className="mt-5">
-        <span className={labelCls}>Resolución</span>
+        <div className="mb-1 flex items-center">
+          <span className="text-sm font-semibold text-slate-700">Resolución</span>
+          {resizeConfigured && <ConfiguredBadge />}
+          <ResetButton onReset={() => set({ resize: { kind: "original" } })} disabled={disabled} />
+        </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {(
             [
@@ -259,10 +414,15 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
 
       {/* Compresión */}
       <div className="mt-5">
-        <span className={labelCls}>Compresión</span>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="mb-1 flex items-center">
+          <span className="text-sm font-semibold text-slate-700">Compresión</span>
+          {compressionConfigured && <ConfiguredBadge />}
+          <ResetButton onReset={() => set({ compression: "ninguna" })} disabled={disabled} />
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {(
             [
+              { value: "ninguna", label: "Sin compresión", detail: "Calidad 100 %" },
               { value: "basica", label: "Básica", detail: "Calidad 92 %" },
               { value: "media", label: "Media", detail: "Calidad 75 %" },
               { value: "alta", label: "Alta", detail: "Calidad 50 %" },
@@ -284,15 +444,71 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
             </button>
           ))}
         </div>
-        <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
-          ⚠️ La compresión con pérdida reduce la calidad de forma irreversible. Guarda siempre
-          una copia de tus imágenes originales.
-        </p>
+        {settings.compression === "ninguna" ? (
+          <p className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
+            Sin compresión: la calidad no se reduce (solo cambian el formato y la
+            resolución que elijas).
+          </p>
+        ) : (
+          <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+            ⚠️ La compresión con pérdida reduce la calidad de forma irreversible. Guarda siempre
+            una copia de tus imágenes originales.
+          </p>
+        )}
+      </div>
+
+      {/* Peso objetivo */}
+      <div className="mt-5">
+        <div className="mb-1 flex items-center">
+          <span className="text-sm font-semibold text-slate-700">🎯 Peso objetivo</span>
+          {targetWeightConfigured && <ConfiguredBadge />}
+          <ResetButton onReset={() => set({ targetWeightKB: null })} disabled={disabled} />
+        </div>
+        <label className="flex items-start gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            disabled={disabled}
+            checked={settings.targetWeightKB !== null}
+            onChange={(e) =>
+              set({ targetWeightKB: e.target.checked ? 500 : null })
+            }
+            className="mt-0.5 accent-cyan-600"
+          />
+          <span>
+            Que cada imagen pese menos de
+            <input
+              type="number"
+              min={10}
+              max={20000}
+              disabled={disabled || settings.targetWeightKB === null}
+              className={`${inputCls} mx-1 w-24 px-2 py-1 text-center`}
+              value={settings.targetWeightKB ?? 500}
+              onChange={(e) =>
+                set({ targetWeightKB: e.target.value ? Math.max(10, Number(e.target.value)) : null })
+              }
+              aria-label="Peso objetivo en KB"
+            />
+            KB
+            <span className="block text-xs text-slate-500">
+              Busca sola la calidad que cumpla el peso (hasta 7 intentos por imagen).
+              Solo para formatos con pérdida (WebP, JPG, AVIF): PNG es sin pérdida y no
+              se puede ajustar por calidad. Si ni con la calidad mínima cabe, se usa la
+              mínima y el peso real se ve en la lista.
+            </span>
+          </span>
+        </label>
       </div>
 
       {/* --- Opciones extra: todas neutras o desactivadas por defecto --- */}
 
-      <Section title="🎨 Ajustes de color" hint="Brillo, contraste y saturación en 100 % = sin cambio">
+      <Section
+        title="🎨 Ajustes de color"
+        hint="Brillo, contraste y saturación en 100 % = sin cambio"
+        configured={colorConfigured}
+        onReset={() =>
+          set({ adjustments: { brightness: 100, contrast: 100, saturation: 100, grayscale: false, sepia: false } })
+        }
+      >
         <div className="space-y-3">
           {slider("Brillo", adj.brightness, (v) => set({ adjustments: { ...adj, brightness: v } }))}
           {slider("Contraste", adj.contrast, (v) => set({ adjustments: { ...adj, contrast: v } }))}
@@ -332,7 +548,31 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         </div>
       </Section>
 
-      <Section title="🔄 Rotación y volteo" hint="0° por defecto">
+      <Section
+        title="🔄 Rotación y volteo"
+        hint="0° por defecto"
+        configured={rotationConfigured}
+        onReset={() => set({ rotation: 0, straighten: 0, flipH: false, flipV: false })}
+      >
+        <div className="mb-3">
+          <label className={labelCls}>
+            Enderezar: {settings.straighten > 0 ? `+${settings.straighten}` : settings.straighten}°
+          </label>
+          <input
+            type="range"
+            min={-45}
+            max={45}
+            step={1}
+            disabled={disabled}
+            className="w-full accent-cyan-600"
+            value={settings.straighten}
+            onChange={(e) => set({ straighten: Number(e.target.value) })}
+            aria-label="Enderezar en grados"
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            Giro fino para fotos torcidas (−45° a +45°): se suma a la rotación de 90°.
+          </p>
+        </div>
         <div className="grid grid-cols-4 gap-2">
           {([0, 90, 180, 270] as Rotation[]).map((deg) => (
             <button
@@ -374,7 +614,12 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         </div>
       </Section>
 
-      <Section title="✨ Filtros" hint="Ninguno por defecto">
+      <Section
+        title="✨ Filtros"
+        hint="Ninguno por defecto"
+        configured={filterConfigured}
+        onReset={() => set({ filter: "none" })}
+      >
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {FILTERS.map((f) => (
             <button
@@ -394,7 +639,12 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         </div>
       </Section>
 
-      <Section title="✂️ Recorte por proporción" hint="Original = sin recortar">
+      <Section
+        title="✂️ Recorte por proporción"
+        hint="Original = sin recortar"
+        configured={cropConfigured}
+        onReset={() => set({ crop: "original" })}
+      >
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {CROPS.map((c) => (
             <button
@@ -415,9 +665,111 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         <p className="mt-2 text-xs text-slate-500">
           El recorte es centrado: se quita lo que sobra de los bordes para lograr la proporción.
         </p>
+        <p className="mt-1 text-xs text-slate-500">
+          ✂️ Recorte libre: en la vista previa, activa «Recorte libre» y arrastra con el
+          ratón o el dedo sobre la imagen para recortar justo esa zona (por imagen, tiene
+          prioridad sobre la proporción).
+        </p>
       </Section>
 
-      <Section title="💧 Marca de agua" hint="Desactivada por defecto">
+      {/* Encajar en cuadrado */}
+      <Section
+        title="🖼️ Encajar en cuadrado"
+        hint="Desactivado por defecto"
+        configured={fitSquareConfigured}
+        onReset={() => set({ fitSquare: { enabled: false, size: 1080, background: "blur", color: "#ffffff" } })}
+      >
+        <label className="flex items-start gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            disabled={disabled}
+            checked={settings.fitSquare.enabled}
+            onChange={(e) =>
+              set({ fitSquare: { ...settings.fitSquare, enabled: e.target.checked } })
+            }
+            className="mt-0.5 accent-cyan-600"
+          />
+          <span>
+            Encajar en un lienzo cuadrado
+            <span className="block text-xs text-slate-500">
+              Para redes sociales: la imagen queda centrada, sin estirar, en un cuadrado
+              (se escala hacia abajo, nunca hacia arriba).
+            </span>
+          </span>
+        </label>
+        {settings.fitSquare.enabled && (
+          <div className="mt-3 space-y-3">
+            <div>
+              <label className={labelCls} htmlFor="cuadrado-tamano">
+                Tamaño del lienzo
+              </label>
+              <select
+                id="cuadrado-tamano"
+                disabled={disabled}
+                className={`${inputCls} w-full`}
+                value={String(settings.fitSquare.size)}
+                onChange={(e) =>
+                  set({ fitSquare: { ...settings.fitSquare, size: Number(e.target.value) } })
+                }
+              >
+                <option value="512">512 × 512 px</option>
+                <option value="800">800 × 800 px</option>
+                <option value="1080">1080 × 1080 px</option>
+              </select>
+            </div>
+            <div>
+              <span className={labelCls}>Fondo del lienzo</span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => set({ fitSquare: { ...settings.fitSquare, background: "blur" } })}
+                  className={`rounded-lg border px-3 py-2 text-sm font-medium ${
+                    settings.fitSquare.background === "blur"
+                      ? "border-cyan-600 bg-cyan-600 text-white"
+                      : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
+                  }`}
+                >
+                  Difuminado
+                </button>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => set({ fitSquare: { ...settings.fitSquare, background: "color" } })}
+                  className={`rounded-lg border px-3 py-2 text-sm font-medium ${
+                    settings.fitSquare.background === "color"
+                      ? "border-cyan-600 bg-cyan-600 text-white"
+                      : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
+                  }`}
+                >
+                  Color sólido
+                </button>
+                {settings.fitSquare.background === "color" && (
+                  <input
+                    type="color"
+                    disabled={disabled}
+                    className="h-10 w-14 cursor-pointer rounded border border-slate-300 bg-white"
+                    value={settings.fitSquare.color}
+                    onChange={(e) =>
+                      set({ fitSquare: { ...settings.fitSquare, color: e.target.value } })
+                    }
+                    aria-label="Color del fondo del lienzo"
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </Section>
+
+      <Section
+        title="💧 Marca de agua"
+        hint="Desactivada por defecto"
+        configured={watermarkConfigured}
+        onReset={() =>
+          set({ watermark: { enabled: false, text: "", opacity: 0.6, size: 24, position: "inf-der" } })
+        }
+      >
         <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
           <input
             type="checkbox"
@@ -500,7 +852,86 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         )}
       </Section>
 
-      <Section title="🎨 Fondo para JPG" hint="Blanco por defecto">
+      {/* Marco y bordes */}
+      <Section
+        title="🖼️ Marco y bordes"
+        hint="Desactivado por defecto"
+        configured={frameConfigured}
+        onReset={() => set({ frame: { enabled: false, color: "#ffffff", width: 8, radius: 0 } })}
+      >
+        <label className="flex items-start gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            disabled={disabled}
+            checked={settings.frame.enabled}
+            onChange={(e) => set({ frame: { ...settings.frame, enabled: e.target.checked } })}
+            className="mt-0.5 accent-cyan-600"
+          />
+          <span>
+            Añadir marco y esquinas redondeadas
+            <span className="block text-xs text-slate-500">
+              Se aplica al final, sobre la imagen ya procesada.
+            </span>
+          </span>
+        </label>
+        {settings.frame.enabled && (
+          <div className="mt-3 space-y-3">
+            <div>
+              <label className={labelCls} htmlFor="marco-color">
+                Color del marco
+              </label>
+              <div className="flex items-center gap-3">
+                <input
+                  id="marco-color"
+                  type="color"
+                  disabled={disabled}
+                  className="h-10 w-14 cursor-pointer rounded border border-slate-300 bg-white"
+                  value={settings.frame.color}
+                  onChange={(e) => set({ frame: { ...settings.frame, color: e.target.value } })}
+                />
+                <span className="text-sm text-slate-600">{settings.frame.color}</span>
+              </div>
+            </div>
+            <div>
+              <label className={labelCls}>
+                Grosor del marco: {settings.frame.width} px
+              </label>
+              <input
+                type="range"
+                min={1}
+                max={50}
+                step={1}
+                disabled={disabled}
+                className="w-full accent-cyan-600"
+                value={settings.frame.width}
+                onChange={(e) => set({ frame: { ...settings.frame, width: Number(e.target.value) } })}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>
+                Esquinas redondeadas: {settings.frame.radius} px
+              </label>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                disabled={disabled}
+                className="w-full accent-cyan-600"
+                value={settings.frame.radius}
+                onChange={(e) => set({ frame: { ...settings.frame, radius: Number(e.target.value) } })}
+              />
+            </div>
+          </div>
+        )}
+      </Section>
+
+      <Section
+        title="🎨 Fondo para JPG"
+        hint="Blanco por defecto"
+        configured={jpgBgConfigured}
+        onReset={() => set({ backgroundColor: "#ffffff" })}
+      >
         <label className={labelCls} htmlFor="fondo-jpg">
           Color de fondo (JPG no admite transparencia)
         </label>
@@ -520,6 +951,8 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
       <Section
         title="🧩 Quitar fondo"
         hint="Desactivado por defecto — IA en tu navegador"
+        configured={bgRemovalConfigured}
+        onReset={() => set({ removeBackground: false, bgFillColor: null })}
         onToggle={(open) => {
           // Al abrir el colapsable, las herramientas de IA se precargan
           // en segundo plano: así, cuando el usuario active la casilla,
@@ -546,10 +979,60 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               guardado en tu navegador) y puede tardar varios segundos por imagen. La
               inferencia es local: tus imágenes nunca salen de tu dispositivo. Si el
               formato de salida es JPG, la salida se fuerza a PNG para conservar la
-              transparencia.
+              transparencia (salvo que rellenes el fondo con un color, abajo).
             </span>
           </span>
         </label>
+        <p className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
+          🔒 Privacidad: las imágenes resultantes nunca incluyen metadatos (EXIF, GPS,
+          etc.) porque se regeneran desde cero en tu navegador. La orientación de las
+          fotos verticales del móvil se respeta al leerlas.
+        </p>
+        <div className="mt-3">
+          <span className={labelCls}>Rellenar el fondo quitado con un color (opcional)</span>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => set({ bgFillColor: null })}
+              className={`rounded-lg border px-3 py-2 text-sm font-medium ${
+                settings.bgFillColor === null
+                  ? "border-cyan-600 bg-cyan-600 text-white"
+                  : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
+              }`}
+            >
+              Transparente
+            </button>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => set({ bgFillColor: "#ffffff" })}
+              className={`rounded-lg border px-3 py-2 text-sm font-medium ${
+                settings.bgFillColor !== null
+                  ? "border-cyan-600 bg-cyan-600 text-white"
+                  : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
+              }`}
+            >
+              Color sólido
+            </button>
+            {settings.bgFillColor !== null && (
+              <input
+                type="color"
+                disabled={disabled}
+                className="h-10 w-14 cursor-pointer rounded border border-slate-300 bg-white"
+                value={settings.bgFillColor}
+                onChange={(e) => set({ bgFillColor: e.target.value })}
+                aria-label="Color de relleno del fondo"
+              />
+            )}
+          </div>
+          {settings.bgFillColor !== null && (
+            <p className="mt-1 text-xs text-slate-500">
+              Con un color de relleno, el fondo ya no es transparente: JPG ya no se fuerza
+              a PNG.
+            </p>
+          )}
+        </div>
         {/* Estado de las herramientas de quitar fondo. Se muestra al
             activar la casilla y también durante la precarga al abrir el
             colapsable, para que el usuario vea que ya se están cargando. */}
@@ -622,6 +1105,230 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         {settings.removeBackground && settings.format === "jpeg" && (
           <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
             ⚠️ Con quitar fondo activado, JPG no admite transparencia: la salida será PNG.
+          </p>
+        )}
+      </Section>
+
+      <Section
+        title="🧹 Quitar elementos"
+        hint="Pinta sobre lo que quieras borrar"
+        configured={eraseConfigured}
+        onReset={() => {
+          // Por defecto: sin máscara, motor OpenCV, pincel 30 px, modo Pintar.
+          erase?.onClearMask();
+          erase?.onEngineChange("opencv");
+          erase?.onBrushSizeChange(30);
+          erase?.onModeChange("add");
+        }}
+        onToggle={(open) => {
+          erase?.onActiveChange(open);
+          // Al abrir el colapsable, OpenCV se precarga en segundo plano:
+          // así, al pulsar «Quitar» ya está listo. LaMa IA no se
+          // precarga: pesa ~37 MB y solo se descarga al elegirla.
+          if (open && erase && erase.status.opencv.state === "idle") {
+            void ensureOpenCV().catch(() => {});
+          }
+        }}
+      >
+        {erase ? (
+          <>
+            <p className="text-sm text-slate-700">
+              Pinta con el pincel sobre cables, personas al fondo o manchas: en la vista
+              previa se muestra la imagen original y lo pintado queda marcado en rojo.
+              Después pulsa «Quitar». Úsalo en tus propias fotos.
+            </p>
+
+            {/* Motor de borrado: OpenCV siempre; LaMa IA solo ≤512×512. */}
+            <div className="mt-3 space-y-2" role="radiogroup" aria-label="Motor de borrado">
+              <label className="flex items-start gap-2 text-sm text-slate-700">
+                <input
+                  type="radio"
+                  name="erase-engine"
+                  disabled={disabled}
+                  checked={erase.engine === "opencv"}
+                  onChange={() => erase.onEngineChange("opencv")}
+                  className="mt-0.5 accent-cyan-600"
+                />
+                <span>
+                  OpenCV — siempre disponible, instantáneo ({OPENCV_SIZE_LABEL})
+                  <span className="block text-xs text-slate-500">
+                    Rellena desde los píxeles vecinos. Perfecto para objetos pequeños y
+                    fondos simples.
+                  </span>
+                </span>
+              </label>
+              <label
+                className={`flex items-start gap-2 text-sm text-slate-700 ${
+                  erase.lamaAvailable ? "" : "opacity-60"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="erase-engine"
+                  disabled={disabled || !erase.lamaAvailable}
+                  checked={erase.engine === "lama"}
+                  onChange={() => erase.onEngineChange("lama")}
+                  className="mt-0.5 accent-cyan-600"
+                />
+                <span>
+                  LaMa IA — mejor relleno, solo imágenes de 512×512 o menos (
+                  {LAMA_MODEL_NAME}, {LAMA_MODEL_SIZE_LABEL})
+                  <span className="block text-xs text-slate-500">
+                    Reconstruye el fondo con IA (textura y estructura). Tarda unos
+                    segundos por imagen.
+                  </span>
+                </span>
+              </label>
+              {!erase.lamaAvailable && erase.lamaUnavailableReason && (
+                <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                  ⚠️ {erase.lamaUnavailableReason} OpenCV sigue disponible.
+                </p>
+              )}
+            </div>
+
+            {/* Pincel */}
+            <div className="mt-3">
+              <label className={labelCls}>
+                Tamaño del pincel: {erase.brushSize} px
+              </label>
+              <input
+                type="range"
+                min={5}
+                max={100}
+                step={1}
+                disabled={disabled}
+                className="w-full accent-cyan-600"
+                value={erase.brushSize}
+                onChange={(e) => erase.onBrushSizeChange(Number(e.target.value))}
+                aria-label="Tamaño del pincel"
+              />
+              <div className="mt-2 flex gap-2" role="group" aria-label="Modo del pincel">
+                {(
+                  [
+                    ["add", "🖌️ Pintar"],
+                    ["erase", "🧽 Borrar marca"],
+                  ] as ["add" | "erase", string][]
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => erase.onModeChange(value)}
+                    disabled={disabled}
+                    aria-pressed={erase.mode === value}
+                    className={`rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-50 ${
+                      erase.mode === value
+                        ? "bg-cyan-600 text-white"
+                        : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Estado del motor elegido */}
+            {(() => {
+              const st = erase.status[erase.engine];
+              if (st.state === "downloading") {
+                return (
+                  <div className="mt-3 rounded-xl bg-cyan-50 px-4 py-3 text-sm font-medium text-cyan-800" role="status">
+                    <p className="flex items-center gap-2 font-bold">
+                      <Spinner />
+                      {erase.engine === "lama"
+                        ? `Descargando LaMa IA… ${st.progress} %`
+                        : `Cargando OpenCV… ${st.progress} %`}
+                    </p>
+                    <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-cyan-100">
+                      <div
+                        className="h-full rounded-full bg-cyan-600 transition-all"
+                        style={{ width: `${st.progress}%` }}
+                      />
+                    </div>
+                    <p className="mt-2 text-xs font-normal">
+                      Solo pasa la primera vez; el motor queda guardado en tu navegador.
+                      Las imágenes nunca salen de tu dispositivo.
+                    </p>
+                  </div>
+                );
+              }
+              if (st.state === "ready") {
+                return (
+                  <p className="mt-3 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status">
+                    ✅ {erase.engine === "lama" ? "LaMa IA lista." : "OpenCV listo."} Pinta
+                    la zona y pulsa «Quitar».
+                  </p>
+                );
+              }
+              if (st.state === "error") {
+                return (
+                  <div className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800" role="alert">
+                    <p>⚠️ {st.error ?? "No se pudo preparar el motor de borrado."}</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetEraseEngines();
+                        if (erase.engine === "lama") {
+                          void ensureLama().catch(() => {});
+                        } else {
+                          void ensureOpenCV().catch(() => {});
+                        }
+                      }}
+                      className="mt-2 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700"
+                    >
+                      ↻ Reintentar
+                    </button>
+                  </div>
+                );
+              }
+              return null;
+            })()}
+
+            {/* Acciones */}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={erase.onApply}
+                disabled={disabled || erase.busy || !erase.hasMask}
+                className="rounded-xl bg-cyan-600 px-4 py-2.5 text-sm font-bold text-white shadow hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {erase.busy ? "Quitando…" : "🧹 Quitar lo pintado"}
+              </button>
+              <button
+                type="button"
+                onClick={erase.onClearMask}
+                disabled={disabled || erase.busy || !erase.hasMask}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Limpiar máscara
+              </button>
+              <button
+                type="button"
+                onClick={erase.onUndo}
+                disabled={disabled || erase.busy || !erase.canUndo}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                ↩ Deshacer
+              </button>
+              <button
+                type="button"
+                onClick={erase.onResetOriginal}
+                disabled={disabled || erase.busy || !erase.hasEdit}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Volver al original
+              </button>
+            </div>
+            {erase.hasEdit && (
+              <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+                ✅ Ya quitaste elementos de esta imagen. La vista «Antes» sigue mostrando
+                la original; pulsa Iniciar para procesarla con los ajustes actuales.
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="text-sm text-slate-500">
+            Carga una imagen para pintar sobre lo que quieras quitar.
           </p>
         )}
       </Section>

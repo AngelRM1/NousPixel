@@ -7,6 +7,9 @@ interface Props {
   items: ImageItem[];
   onRemove: (id: string) => void;
   disabled?: boolean;
+  /** Reordenar arrastrando: mueve fromId justo antes de toId. El orden
+      manda en el renombrado y en el ZIP. */
+  onReorder?: (fromId: string, toId: string) => void;
 }
 
 const STATUS_LABEL: Record<ImageItem["status"], string> = {
@@ -65,12 +68,20 @@ function CompareView({ item }: { item: ImageItem }) {
   );
 }
 
-export default function ImageList({ items, onRemove, disabled }: Props) {
+export default function ImageList({ items, onRemove, disabled, onReorder }: Props) {
   const [compareId, setCompareId] = useState<string | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
   if (items.length === 0) return null;
   return (
     <section className="mt-6">
       <h2 className="text-lg font-bold text-slate-900">Imágenes ({items.length})</h2>
+      {items.length > 1 && (
+        <p className="mt-1 text-xs text-slate-500">
+          Arrastra una imagen por el asa ⠿ para cambiar su orden: el orden manda en el
+          renombrado y en el ZIP.
+        </p>
+      )}
       <ul className="mt-3 space-y-3">
         {items.map((item) => {
           const pct =
@@ -81,9 +92,48 @@ export default function ImageList({ items, onRemove, disabled }: Props) {
           return (
             <li
               key={item.id}
-              className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm"
+              draggable={!disabled && !!onReorder}
+              onDragStart={(e) => {
+                e.dataTransfer.setData("text/plain", item.id);
+                e.dataTransfer.effectAllowed = "move";
+                setDragId(item.id);
+              }}
+              onDragEnd={() => {
+                setDragId(null);
+                setDragOverId(null);
+              }}
+              onDragOver={(e) => {
+                if (!dragId || dragId === item.id) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                setDragOverId(item.id);
+              }}
+              onDragLeave={() => {
+                if (dragOverId === item.id) setDragOverId(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const fromId = e.dataTransfer.getData("text/plain") || dragId;
+                setDragId(null);
+                setDragOverId(null);
+                if (fromId && fromId !== item.id) onReorder?.(fromId, item.id);
+              }}
+              className={`rounded-2xl border bg-white p-3 shadow-sm ${
+                dragOverId === item.id
+                  ? "border-cyan-600 ring-2 ring-cyan-300"
+                  : "border-slate-200"
+              } ${dragId === item.id ? "opacity-50" : ""}`}
             >
               <div className="flex gap-4">
+                {items.length > 1 && (
+                  <span
+                    className="shrink-0 cursor-grab touch-none self-center text-lg text-slate-400 select-none"
+                    title="Arrastra para reordenar"
+                    aria-hidden
+                  >
+                    ⠿
+                  </span>
+                )}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={item.previewUrl}
@@ -115,15 +165,26 @@ export default function ImageList({ items, onRemove, disabled }: Props) {
                     <p className="mt-1 text-xs font-medium text-cyan-700">Procesando…</p>
                   )}
                   <p className="mt-1 text-xs text-slate-400">{STATUS_LABEL[item.status]}</p>
-                  {item.status === "listo" && item.resultUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setCompareId(showCompare ? null : item.id)}
-                      className="mt-1 text-xs font-semibold text-cyan-700 hover:underline"
-                    >
-                      {showCompare ? "Ocultar comparación" : "Comparar antes / después"}
-                    </button>
-                  )}
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    {item.status === "listo" && item.resultUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setCompareId(showCompare ? null : item.id)}
+                        className="text-xs font-semibold text-cyan-700 hover:underline"
+                      >
+                        {showCompare ? "Ocultar comparación" : "Comparar antes / después"}
+                      </button>
+                    )}
+                    {item.status === "listo" && item.resultUrl && item.resultName && (
+                      <a
+                        href={item.resultUrl}
+                        download={item.resultName}
+                        className="text-xs font-semibold text-emerald-700 hover:underline"
+                      >
+                        ⬇ Descargar esta imagen
+                      </a>
+                    )}
+                  </div>
                 </div>
                 <button
                   type="button"

@@ -1,6 +1,6 @@
 "use client";
 
-import type { EditorSettings, SequenceType } from "@/lib/types";
+import { DEFAULT_SETTINGS, type EditorSettings, type SequenceType } from "@/lib/types";
 
 interface Props {
   settings: EditorSettings;
@@ -22,8 +22,28 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
     onChange({ ...settings, rename: { ...rename, ...patch } });
 
   return (
-    <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <h2 className="text-lg font-bold text-slate-900">✏️ Renombrar por lote</h2>
+    <section
+      className={`mt-6 rounded-2xl border p-5 shadow-sm ${
+        rename.enabled ? "border-cyan-400 bg-cyan-50/50" : "border-slate-200 bg-white"
+      }`}
+    >
+      <div className="flex items-center">
+        <h2 className="text-lg font-bold text-slate-900">✏️ Renombrar por lote</h2>
+        {rename.enabled && (
+          <span className="ml-2 shrink-0 rounded-full bg-cyan-600 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-white">
+            ● Configurado
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => onChange({ ...settings, rename: { ...DEFAULT_SETTINGS.rename } })}
+          disabled={disabled}
+          title="Volver al valor por defecto: no renombrar, se conserva el nombre original"
+          className="ml-2 shrink-0 rounded-lg px-2 py-0.5 text-xs font-bold text-cyan-700 hover:bg-cyan-50 disabled:opacity-50"
+        >
+          ↺ Por defecto
+        </button>
+      </div>
       <label className="mt-3 flex items-start gap-2 text-sm text-slate-700">
         <input
           type="checkbox"

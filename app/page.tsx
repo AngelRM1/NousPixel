@@ -10,12 +10,23 @@ import {
   subscribeModelStatus,
   type ModelStatus,
 } from "@/lib/backgroundRemoval";
-import { checkOutputSupport, downloadResults, effectiveFormat, processImage } from "@/lib/imageProcessor";
+import { checkOutputSupport, downloadBlob, downloadResults, effectiveFormat, processImage, type ConcreteFormat } from "@/lib/imageProcessor";
 import {
   individualIssuesOf,
   NO_PROGRESS_MS,
   summarizeBatch,
 } from "@/lib/limits";
+import {
+  createEraseMask,
+  ensureLama,
+  ensureOpenCV,
+  inpaintWithEngine,
+  lamaAvailableFor,
+  maskHasStrokes,
+  subscribeEraseStatus,
+  type EraseEngine,
+  type EraseStatus,
+} from "@/lib/objectRemoval";
 import { buildRenamedName, parseStart, renamePreview } from "@/lib/rename";
 import {
   DEFAULT_SETTINGS,
@@ -32,10 +43,29 @@ function nextId(): string {
 }
 
 async function readDimensions(file: File): Promise<{ width: number; height: number }> {
-  const bitmap = await createImageBitmap(file);
+  // imageOrientation: "from-image" respeta la orientación EXIF de las
+  // fotos verticales del móvil (si no, saldrían giradas).
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   const dims = { width: bitmap.width, height: bitmap.height };
   bitmap.close();
   return dims;
+}
+
+/** Decodifica una imagen a lienzo (su fuente editada, si la tiene). */
+async function sourceToCanvas(item: ImageItem): Promise<HTMLCanvasElement> {
+  if (item.editedCanvas) return item.editedCanvas;
+  const bitmap = await createImageBitmap(item.file, { imageOrientation: "from-image" });
+  const canvas = document.createElement("canvas");
+  canvas.width = item.width;
+  canvas.height = item.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    bitmap.close();
+    throw new Error("No se pudo crear el lienzo de la imagen.");
+  }
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  return canvas;
 }
 
 function formatElapsed(ms: number): string {
@@ -97,6 +127,20 @@ export default function Home() {
   const [previewId, setPreviewId] = useState<string | null>(null);
   /** Estado del modelo de quitar fondo (descarga ~44 MB, una sola vez). */
   const [modelStatus, setModelStatus] = useState<ModelStatus>({ state: "idle", progress: 0 });
+  /** Quitar elementos (borrador): motor, pincel y máscara por imagen. */
+  const [eraseEngine, setEraseEngine] = useState<EraseEngine>("opencv");
+  const [eraseBrushSize, setEraseBrushSize] = useState(30);
+  const [eraseMode, setEraseMode] = useState<"add" | "erase">("add");
+  const [eraseActive, setEraseActive] = useState(false);
+  const [eraseStatus, setEraseStatus] = useState<EraseStatus>({
+    opencv: { state: "idle", progress: 0 },
+    lama: { state: "idle", progress: 0 },
+  });
+  const [eraseBusy, setEraseBusy] = useState(false);
+  const [eraseHasMask, setEraseHasMask] = useState(false);
+  const [eraseMaskVersion, setEraseMaskVersion] = useState(0);
+  /** Máscaras por imagen (negro = conservar, blanco = borrar). */
+  const eraseMasksRef = useRef(new Map<string, HTMLCanvasElement>());
   /** Paneles laterales flotantes: abiertos por defecto en escritorio, cerrados en móvil. */
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
@@ -159,6 +203,9 @@ export default function Home() {
 
   // Seguir el estado del modelo de quitar fondo (descarga, listo o error).
   useEffect(() => subscribeModelStatus(setModelStatus), []);
+
+  // Seguir el estado de los motores de quitar elementos.
+  useEffect(() => subscribeEraseStatus(setEraseStatus), []);
 
   // Al activar quitar fondo, empezar a descargar el modelo en segundo
   // plano para que no espere al pulsar Iniciar.
@@ -237,6 +284,7 @@ export default function Home() {
   }, []);
 
   const removeItem = useCallback((id: string) => {
+    eraseMasksRef.current.delete(id);
     setItems((prev) => {
       const item = prev.find((i) => i.id === id);
       if (item) { URL.revokeObjectURL(item.previewUrl); if (item.resultUrl) URL.revokeObjectURL(item.resultUrl); }
@@ -247,6 +295,8 @@ export default function Home() {
 
   const clearAll = useCallback(() => {
     items.forEach((i) => { URL.revokeObjectURL(i.previewUrl); if (i.resultUrl) URL.revokeObjectURL(i.resultUrl); });
+    eraseMasksRef.current.clear();
+    setEraseHasMask(false);
     setItems([]);
     setNotice(null);
     setSummary(null);
@@ -290,7 +340,293 @@ export default function Home() {
     ? previewId
     : (items[0]?.id ?? null);
 
-  /* ---------- Resumen del lote (cálculo previo, siempre visible) ---------- */
+  const selectedItem = items.find((i) => i.id === previewSelectedId) ?? null;
+
+  /* ---------- Quitar elementos (borrador) ---------- */
+
+  const getEraseMask = useCallback((item: ImageItem): HTMLCanvasElement => {
+    let mask = eraseMasksRef.current.get(item.id);
+    if (!mask) {
+      mask = createEraseMask(item.width, item.height);
+      eraseMasksRef.current.set(item.id, mask);
+    }
+    return mask;
+  }, []);
+
+  // Al cambiar de imagen con el pincel activo, preparar su máscara para
+  // que se pueda pintar sin esperar (si no existe, pintar no haría nada).
+  useEffect(() => {
+    if (!eraseActive) return;
+    const item = selectedItem;
+    if (item && item.width > 0) {
+      const mask = getEraseMask(item);
+      setEraseHasMask(maskHasStrokes(mask));
+      setEraseMaskVersion((v) => v + 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewSelectedId, eraseActive]);
+
+  const handleEraseActiveChange = useCallback(
+    (active: boolean) => {
+      setEraseActive(active);
+      if (active && selectedItem && selectedItem.width > 0) {
+        const mask = getEraseMask(selectedItem);
+        setEraseHasMask(maskHasStrokes(mask));
+        setEraseMaskVersion((v) => v + 1);
+      }
+    },
+    [selectedItem, getEraseMask],
+  );
+
+  const handleEraseEngineChange = useCallback((engine: EraseEngine) => {
+    setEraseEngine(engine);
+    // LaMa IA se descarga al elegirla (pesa ~37 MB); OpenCV al abrir
+    // la sección. Si ya están listos, no se vuelve a descargar.
+    if (engine === "lama") void ensureLama().catch(() => {});
+    else void ensureOpenCV().catch(() => {});
+  }, []);
+
+  /** Campos para marcar obsoleto un resultado anterior: tras borrar
+      elementos, la fuente cambió y hay que reprocesar. */
+  const staleResultFields = (i: ImageItem): Partial<ImageItem> => {
+    if (i.status !== "listo" && i.status !== "error" && i.status !== "omitido") return {};
+    if (i.resultUrl) URL.revokeObjectURL(i.resultUrl);
+    return {
+      status: "pendiente" as const,
+      error: undefined,
+      resultBlob: undefined,
+      resultUrl: undefined,
+      resultName: undefined,
+      resultSize: undefined,
+      resultWidth: undefined,
+      resultHeight: undefined,
+    };
+  };
+
+  const handleEraseApply = useCallback(async () => {
+    const item = selectedItem;
+    if (!item || eraseBusy) return;
+    const mask = eraseMasksRef.current.get(item.id);
+    if (!mask || !maskHasStrokes(mask)) {
+      setNotice("Pinta primero sobre la imagen lo que quieras quitar.");
+      return;
+    }
+    setEraseBusy(true);
+    try {
+      const source = await sourceToCanvas(item);
+      const result = await inpaintWithEngine(eraseEngine, source, mask);
+      setItems((prev) =>
+        prev.map((i) => {
+          if (i.id !== item.id) return i;
+          return {
+            ...i,
+            ...staleResultFields(i),
+            editedBackup: i.editedCanvas ?? null,
+            editedCanvas: result,
+            editedVersion: (i.editedVersion ?? 0) + 1,
+          };
+        }),
+      );
+      // La máscara ya se aplicó: se limpia para pintar otra zona.
+      eraseMasksRef.current.set(item.id, createEraseMask(item.width, item.height));
+      setEraseHasMask(false);
+      setEraseMaskVersion((v) => v + 1);
+      setSummary(null);
+      setNotice(`✅ Elementos quitados de ${item.file.name}. Pulsa Iniciar para procesarla con los ajustes actuales.`);
+    } catch (err) {
+      setNotice(
+        `⚠️ No se pudo quitar lo pintado: ${err instanceof Error ? err.message : "error desconocido."}`,
+      );
+    } finally {
+      setEraseBusy(false);
+    }
+  }, [selectedItem, eraseBusy, eraseEngine]);
+
+  const handleEraseClearMask = useCallback(() => {
+    const item = selectedItem;
+    if (!item) return;
+    eraseMasksRef.current.set(item.id, createEraseMask(item.width, item.height));
+    setEraseHasMask(false);
+    setEraseMaskVersion((v) => v + 1);
+  }, [selectedItem]);
+
+  const handleEraseUndo = useCallback(() => {
+    const item = selectedItem;
+    if (!item || item.editedBackup === undefined) return;
+    setItems((prev) =>
+      prev.map((i) => {
+        if (i.id !== item.id) return i;
+        return {
+          ...i,
+          ...staleResultFields(i),
+          editedCanvas: i.editedBackup ?? undefined,
+          editedBackup: undefined,
+          editedVersion: (i.editedVersion ?? 0) + 1,
+        };
+      }),
+    );
+    setSummary(null);
+    setNotice("↩ Deshecho el último borrado.");
+  }, [selectedItem]);
+
+  const handleEraseResetOriginal = useCallback(() => {
+    const item = selectedItem;
+    if (!item || !item.editedCanvas) return;
+    setItems((prev) =>
+      prev.map((i) => {
+        if (i.id !== item.id) return i;
+        return {
+          ...i,
+          ...staleResultFields(i),
+          editedCanvas: undefined,
+          editedBackup: undefined,
+          editedVersion: (i.editedVersion ?? 0) + 1,
+        };
+      }),
+    );
+    setSummary(null);
+    setNotice("Imagen restaurada a la original.");
+  }, [selectedItem]);
+
+  /** LaMa IA solo cuando la imagen cabe en 512×512. */
+  const eraseLamaAvailable = selectedItem
+    ? lamaAvailableFor(selectedItem.width, selectedItem.height)
+    : false;
+  const eraseLamaReason =
+    selectedItem && !eraseLamaAvailable
+      ? `LaMa IA solo funciona con imágenes de 512×512 o menos (esta es ${selectedItem.width}×${selectedItem.height}).`
+      : undefined;
+  const currentEraseMask = selectedItem
+    ? (eraseMasksRef.current.get(selectedItem.id) ?? null)
+    : null;
+  const eraseProps = {
+    active: eraseActive,
+    onActiveChange: handleEraseActiveChange,
+    engine: eraseEngine,
+    onEngineChange: handleEraseEngineChange,
+    brushSize: eraseBrushSize,
+    onBrushSizeChange: setEraseBrushSize,
+    mode: eraseMode,
+    onModeChange: setEraseMode,
+    hasMask: eraseHasMask,
+    hasEdit: !!selectedItem?.editedCanvas,
+    canUndo: selectedItem?.editedBackup !== undefined,
+    busy: eraseBusy,
+    lamaAvailable: eraseLamaAvailable,
+    lamaUnavailableReason: eraseLamaReason,
+    status: eraseStatus,
+    onApply: handleEraseApply,
+    onClearMask: handleEraseClearMask,
+    onUndo: handleEraseUndo,
+    onResetOriginal: handleEraseResetOriginal,
+  };
+
+  /* ---------- Recorte libre ---------- */
+
+  /** Zona dibujada sobre la vista previa (o null para quitar el recorte).
+      La fuente cambia: el resultado anterior queda obsoleto y la vista
+      previa se regenera (editedVersion). */
+  const handleFreeCropChange = useCallback(
+    (rect: { x: number; y: number; w: number; h: number } | null) => {
+      const item = selectedItem;
+      if (!item) return;
+      setItems((prev) =>
+        prev.map((i) =>
+          i.id === item.id
+            ? {
+                ...i,
+                ...staleResultFields(i),
+                freeCrop: rect,
+                editedVersion: (i.editedVersion ?? 0) + 1,
+              }
+            : i,
+        ),
+      );
+      setSummary(null);
+      if (rect) {
+        setNotice(
+          `✂️ Recorte libre aplicado a ${item.file.name}. Pulsa Iniciar para procesarla con los ajustes actuales.`,
+        );
+      }
+    },
+    [selectedItem],
+  );
+
+  /* ---------- Reordenar, pegar y PDF ---------- */
+
+  /** Mover una imagen arrastrando: fromId queda justo antes de toId. */
+  const reorderItems = useCallback((fromId: string, toId: string) => {
+    setItems((prev) => {
+      const fromIdx = prev.findIndex((i) => i.id === fromId);
+      const toIdx = prev.findIndex((i) => i.id === toId);
+      if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
+    setSplitConfirmed(false);
+  }, []);
+
+  /** Pegar una imagen desde el portapapeles (botón 📋). Si el navegador
+      no da permiso, se le pide al usuario que pulse Ctrl+V. */
+  const handlePaste = useCallback(async () => {
+    try {
+      const clipboard = navigator.clipboard;
+      if (!clipboard || typeof clipboard.read !== "function") {
+        setNotice("Este navegador no permite leer el portapapeles con el botón: pulsa Ctrl+V (o ⌘V) sobre la página para pegar la imagen.");
+        return;
+      }
+      const clipboardItems = await clipboard.read();
+      const files: File[] = [];
+      for (const ci of clipboardItems) {
+        for (const type of ci.types) {
+          if (type.startsWith("image/")) {
+            const blob = await ci.getType(type);
+            files.push(new File([blob], "imagen-pegada.png", { type: blob.type || "image/png" }));
+          }
+        }
+      }
+      if (files.length === 0) {
+        setNotice("No hay ninguna imagen en el portapapeles. Copia una imagen (o una captura) y prueba de nuevo.");
+        return;
+      }
+      await addFiles(files);
+    } catch {
+      setNotice("No se pudo leer el portapapeles (permiso denegado): pulsa Ctrl+V (o ⌘V) sobre la página para pegar la imagen.");
+    }
+  }, [addFiles]);
+
+  // Pegar con Ctrl+V / ⌘V en cualquier parte de la página.
+  useEffect(() => {
+    const onPasteEvent = (e: ClipboardEvent) => {
+      const files = Array.from(e.clipboardData?.files ?? []).filter((f) =>
+        f.type.startsWith("image/"),
+      );
+      if (files.length === 0) return;
+      e.preventDefault();
+      void addFiles(files);
+    };
+    window.addEventListener("paste", onPasteEvent);
+    return () => window.removeEventListener("paste", onPasteEvent);
+  }, [addFiles]);
+
+  /** Descargar las procesadas en un PDF (una imagen por página). */
+  const handleDownloadPdf = useCallback(async () => {
+    try {
+      const { buildPdf } = await import("@/lib/pdf");
+      const { blob, included, skipped } = await buildPdf(items);
+      downloadBlob(blob, "imagenes-procesadas.pdf");
+      setNotice(
+        `📄 PDF descargado con ${included} imagen${included === 1 ? "" : "es"}.` +
+          (skipped > 0 ? ` ${skipped} no se ${skipped === 1 ? "pudo añadir" : "pudieron añadir"}.` : ""),
+      );
+    } catch (err) {
+      setNotice(
+        err instanceof Error ? `⚠️ ${err.message}` : "⚠️ No se pudo generar el PDF.",
+      );
+    }
+  }, [items]);
   const batchSummary = useMemo(() => summarizeBatch(items), [items]);
 
   /** Peso acumulado en memoria de los resultados listos (los blobs del ZIP). */
@@ -301,11 +637,15 @@ export default function Home() {
 
   /* ---------- Renombrado: vista previa en vivo ---------- */
   // Con quitar fondo, JPG se fuerza a PNG: los nombres usan el formato efectivo.
-  const effFormat = useMemo(() => effectiveFormat(settings), [settings]);
+  // Con formato «original», cada archivo conserva su propia extensión.
   const renameInfo = useMemo(() => {
     const eligible = items.filter((i) => i.status !== "error" && i.status !== "omitido");
-    return renamePreview(settings.rename, effFormat, eligible.length);
-  }, [items, settings.rename, effFormat]);
+    return renamePreview(
+      settings.rename,
+      (idx) => effectiveFormat(settings, eligible[idx]) as ConcreteFormat,
+      eligible.length,
+    );
+  }, [items, settings]);
 
   const startProcessing = useCallback(
     async (opts?: { split?: boolean }) => {
@@ -430,7 +770,12 @@ export default function Home() {
         setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, status: "procesando" } : i)));
         const renamed =
           settings.rename.enabled && renameOk
-            ? buildRenamedName(settings.rename, startIndex, idx, effFormat)
+            ? buildRenamedName(
+                settings.rename,
+                startIndex,
+                idx,
+                effectiveFormat(settings, item) as ConcreteFormat,
+              )
             : undefined;
         try {
           const result = await processImage(item, settings, renamed);
@@ -567,6 +912,13 @@ export default function Home() {
               fill
               modelStatus={modelStatus}
               onRemove={removeItem}
+              eraseActive={eraseActive}
+              eraseMask={currentEraseMask}
+              eraseMaskVersion={eraseMaskVersion}
+              eraseBrushSize={eraseBrushSize}
+              eraseMode={eraseMode}
+              onMaskChange={setEraseHasMask}
+              onFreeCropChange={handleFreeCropChange}
             />
           )}
         </div>
@@ -608,6 +960,8 @@ export default function Home() {
             modelStatus={modelStatus}
             onAddFiles={addFiles}
             onRemoveItem={removeItem}
+            onReorder={reorderItems}
+            onPaste={handlePaste}
             onStart={() => void startProcessing()}
             onSplit={() => {
               setSplitConfirmed(true);
@@ -615,6 +969,7 @@ export default function Home() {
             }}
             onCancel={handleCancel}
             onDownload={handleDownload}
+            onDownloadPdf={handleDownloadPdf}
             onClear={clearAll}
             onShowDonations={() => setShowDonations(true)}
             onResetResults={resetResults}
@@ -636,6 +991,7 @@ export default function Home() {
             processing={processing}
             modelStatus={modelStatus}
             renameInfo={renameInfo}
+            erase={eraseProps}
             onHide={() => setRightOpen(false)}
           />
         </aside>
@@ -715,6 +1071,8 @@ export default function Home() {
                   modelStatus={modelStatus}
                   onAddFiles={addFiles}
                   onRemoveItem={removeItem}
+                  onReorder={reorderItems}
+                  onPaste={handlePaste}
                   onStart={() => void startProcessing()}
                   onSplit={() => {
                     setSplitConfirmed(true);
@@ -722,6 +1080,7 @@ export default function Home() {
                   }}
                   onCancel={handleCancel}
                   onDownload={handleDownload}
+                  onDownloadPdf={handleDownloadPdf}
                   onClear={clearAll}
                   onShowDonations={() => setShowDonations(true)}
                   onResetResults={resetResults}
@@ -740,6 +1099,7 @@ export default function Home() {
                   processing={processing}
                   modelStatus={modelStatus}
                   renameInfo={renameInfo}
+                  erase={eraseProps}
                 />
               </MobileSection>
 
@@ -763,6 +1123,13 @@ export default function Home() {
                     bare
                     modelStatus={modelStatus}
                     onRemove={removeItem}
+                    eraseActive={eraseActive}
+                    eraseMask={currentEraseMask}
+                    eraseMaskVersion={eraseMaskVersion}
+                    eraseBrushSize={eraseBrushSize}
+                    eraseMode={eraseMode}
+                    onMaskChange={setEraseHasMask}
+                    onFreeCropChange={handleFreeCropChange}
                   />
                 )}
               </MobileSection>

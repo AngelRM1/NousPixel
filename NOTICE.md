@@ -24,9 +24,30 @@ desde sus fuentes oficiales.
      lo emite Next.js en el propio sitio; se ejecuta 100% en el
      navegador del usuario.
 
-3. Otras dependencias (ver package.json)
-   - Next.js, React, Tailwind CSS, JSZip: licencias MIT (o Apache-2.0
-     en el caso de partes de Next.js). Todas permiten el uso comercial.
+3. Quitar elementos: OpenCV.js 4.10.0
+   - Fuente: https://docs.opencv.org/4.10.0/opencv.js (build de un
+     solo archivo, ~10 MB, servido desde /opencv/ en este sitio).
+   - Licencia: Apache License 2.0 (https://opencv.org/license/).
+     Se permite el uso comercial con atribución; no se ha modificado.
+   - Se usa solo cv.inpaint (INPAINT_TELEA) para rellenar la zona
+     pintada con los píxeles vecinos.
+
+4. Quitar elementos (motor IA): LaMa big-lama int4/int8
+   - Fuente: https://huggingface.co/othytenk/lama-int4-int8
+     (archivo lama_int4_int8_r4.onnx, ~37 MB; copia cuantizada del
+     LaMa-ONNX de Carve). El modelo solo se descarga al elegirlo y
+     solo para imágenes de 512×512 o menos.
+   - Modelo: LaMa, de Suvorov et al., "Resolution-robust Large Mask
+     Inpainting with Fourier Convolutions", WACV 2022.
+   - Licencia: Apache License 2.0. Se permite el uso comercial con
+     atribución; no se ha modificado el modelo.
+
+5. Otras dependencias (ver package.json)
+   - Next.js, React, Tailwind CSS, JSZip, jsPDF: licencias MIT (o
+     Apache-2.0 en el caso de partes de Next.js). Todas permiten el uso
+     comercial. jsPDF se carga de forma dinámica solo al pulsar
+     «Descargar PDF».
 
 Atribución en la página: el pie de NousPixel indica el modelo ISNet
-(Apache-2.0) y ONNX Runtime Web (MIT) usados para quitar el fondo.
+(Apache-2.0) y ONNX Runtime Web (MIT) usados para quitar el fondo, y
+OpenCV.js (Apache-2.0) y LaMa (Apache-2.0) usados para quitar elementos.

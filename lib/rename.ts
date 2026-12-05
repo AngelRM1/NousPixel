@@ -1,5 +1,5 @@
-import type { OutputFormat, RenameSettings, SequenceType } from "./types";
-import { FORMAT_EXTENSION } from "./imageProcessor";
+import type { RenameSettings, SequenceType } from "./types";
+import { FORMAT_EXTENSION, type ConcreteFormat } from "./imageProcessor";
 
 /* ---------- Números romanos ---------- */
 
@@ -117,7 +117,7 @@ export function buildRenamedName(
   rename: RenameSettings,
   startIndex: number,
   offset: number,
-  format: OutputFormat,
+  format: ConcreteFormat,
 ): string {
   const base = rename.baseName.trim() || "imagen";
   const seq = sequenceLabel(rename.sequence, startIndex, offset, rename.padDigits);
@@ -127,11 +127,13 @@ export function buildRenamedName(
 /**
  * Vista previa de los primeros nombres (máx. 3). Devuelve los nombres y,
  * si el inicio es inválido, el mensaje de error (sin bloquear nada: el
- * procesado usará los nombres originales en ese caso).
+ * procesado usará los nombres originales en ese caso). formatFor resuelve
+ * el formato de cada imagen (con formato «original», cada archivo conserva
+ * su propia extensión).
  */
 export function renamePreview(
   rename: RenameSettings,
-  format: OutputFormat,
+  formatFor: (index: number) => ConcreteFormat,
   count: number,
 ): { names: string[]; error?: string } {
   if (!rename.enabled) return { names: [] };
@@ -139,7 +141,7 @@ export function renamePreview(
   if (!parsed.ok) return { names: [], error: parsed.error };
   const names: string[] = [];
   for (let i = 0; i < Math.min(3, count); i++) {
-    names.push(buildRenamedName(rename, parsed.index, i, format));
+    names.push(buildRenamedName(rename, parsed.index, i, formatFor(i)));
   }
   return { names };
 }

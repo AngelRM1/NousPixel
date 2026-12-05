@@ -1,15 +1,28 @@
-export type OutputFormat = "avif" | "webp" | "jpeg" | "png" | "gif";
+/**
+ * Formato de salida. «original» = no convertir: cada imagen conserva
+ * el formato de su archivo de entrada (es el valor por defecto, para
+ * que una sección sin tocar no cambie nada). Se resuelve por imagen en
+ * lib/imageProcessor.ts (resolveOutputFormat).
+ */
+export type OutputFormat = "original" | "avif" | "webp" | "jpeg" | "png" | "gif" | "ico";
 
-export type CompressionLevel = "basica" | "media" | "alta";
+/**
+ * Compresión. «ninguna» = calidad 100 % (no se reduce la calidad; es
+ * el valor por defecto, para que una sección sin tocar no cambie nada).
+ * PNG es sin pérdida: la calidad no le afecta.
+ */
+export type CompressionLevel = "ninguna" | "basica" | "media" | "alta";
 
 /** Calidad JPEG/WebP/AVIF (0-1). PNG es sin pérdida: la calidad no le afecta. */
 export const COMPRESSION_QUALITY: Record<CompressionLevel, number> = {
+  ninguna: 1.0,
   basica: 0.92,
   media: 0.75,
   alta: 0.5,
 };
 
 export const COMPRESSION_LABEL: Record<CompressionLevel, string> = {
+  ninguna: "Sin compresión",
   basica: "Básica",
   media: "Media",
   alta: "Alta",
@@ -64,12 +77,34 @@ export interface RenameSettings {
   padDigits: 0 | 2 | 3 | 4;
 }
 
+/** Encajar en un lienzo cuadrado (para redes sociales): la imagen queda
+    centrada, sin estirar, sobre un fondo difuminado o de color. */
+export interface FitSquareSettings {
+  enabled: boolean;
+  /** Lado del lienzo en px (la imagen se escala hacia abajo, nunca hacia arriba). */
+  size: number;
+  background: "blur" | "color";
+  color: string;
+}
+
+/** Marco y esquinas redondeadas sobre la imagen ya procesada. */
+export interface FrameSettings {
+  enabled: boolean;
+  color: string;
+  /** Grosor del borde en px. */
+  width: number;
+  /** Radio de las esquinas en px (0 = esquinas rectas). */
+  radius: number;
+}
+
 export interface EditorSettings {
   format: OutputFormat;
   resize: ResizeMode;
   compression: CompressionLevel;
   adjustments: Adjustments;
   rotation: Rotation;
+  /** Enderezar: giro fino de -45° a +45° que se suma a la rotación. */
+  straighten: number;
   flipH: boolean;
   flipV: boolean;
   filter: FilterPreset;
@@ -84,15 +119,26 @@ export interface EditorSettings {
    * fuerza a PNG (JPG no admite transparencia). Ver lib/backgroundRemoval.ts.
    */
   removeBackground: boolean;
+  /**
+   * Rellenar el fondo quitado con un color sólido (null = transparente).
+   * Con un color, JPG ya no se fuerza a PNG.
+   */
+  bgFillColor: string | null;
+  /** Peso objetivo en KB (null = desactivado): solo para formatos con
+      pérdida (WebP, JPG, AVIF). Busca la calidad que cumpla el peso. */
+  targetWeightKB: number | null;
+  fitSquare: FitSquareSettings;
+  frame: FrameSettings;
   rename: RenameSettings;
 }
 
 export const DEFAULT_SETTINGS: EditorSettings = {
-  format: "webp",
+  format: "original",
   resize: { kind: "original" },
-  compression: "media",
+  compression: "ninguna",
   adjustments: { brightness: 100, contrast: 100, saturation: 100, grayscale: false, sepia: false },
   rotation: 0,
+  straighten: 0,
   flipH: false,
   flipV: false,
   filter: "none",
@@ -100,6 +146,10 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   watermark: { enabled: false, text: "", opacity: 0.6, size: 24, position: "inf-der" },
   backgroundColor: "#ffffff",
   removeBackground: false,
+  bgFillColor: null,
+  targetWeightKB: null,
+  fitSquare: { enabled: false, size: 1080, background: "blur", color: "#ffffff" },
+  frame: { enabled: false, color: "#ffffff", width: 8, radius: 0 },
   rename: { enabled: false, baseName: "", separator: "-", sequence: "numerico", start: "1", padDigits: 0 },
 };
 
@@ -140,6 +190,23 @@ export interface ImageItem {
   resultWidth?: number;
   resultHeight?: number;
   error?: string;
+  /**
+   * Fuente editada con «Quitar elementos» (lienzo a resolución original):
+   * si existe, processImage la usa en vez del archivo. «Antes» sigue
+   * mostrando el archivo original (previewUrl).
+   */
+  editedCanvas?: HTMLCanvasElement | null;
+  /** Fuente anterior al último «Quitar»: un paso de Deshacer. */
+  editedBackup?: HTMLCanvasElement | null;
+  /** Contador que sube en cada Quitar/Deshacer/Restablecer: la vista
+      previa lo observa para regenerarse (el resto de deps no cambia). */
+  editedVersion?: number;
+  /**
+   * Recorte libre dibujado sobre la vista previa (coordenadas normalizadas
+   * 0..1 respecto a la imagen original). Tiene prioridad sobre la
+   * proporción de recorte. null = sin recorte libre.
+   */
+  freeCrop?: { x: number; y: number; w: number; h: number } | null;
 }
 
 export function formatBytes(bytes: number): string {

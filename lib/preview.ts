@@ -50,38 +50,35 @@ export async function generatePreview(
     );
   }
 
-  const target = targetDimensions(item.width, item.height, settings);
+  const target = targetDimensions(item, settings);
   const targetMp = (target.width * target.height) / 1_000_000;
   const scale = Math.min(1, PREVIEW_MAX_SIDE / Math.max(target.width, target.height));
   const scaled = targetMp > PREVIEW_SCALED_ABOVE_MP || scale < 1;
 
   let previewSettings = settings;
   if (scaled) {
-    // Dimensiones de la preview (post-rotación), escaladas a 1600 px de lado.
-    const pw = Math.max(1, Math.round(target.width * scale));
-    const ph = Math.max(1, Math.round(target.height * scale));
-    // processImage aplica la rotación 90°/270° intercambiando ancho y alto,
-    // así que las dimensiones pre-rotación son las inversas en ese caso.
-    const pre =
-      settings.rotation === 90 || settings.rotation === 270
-        ? { width: ph, height: pw }
-        : { width: pw, height: ph };
+    // Reducir por porcentaje escala la salida final exactamente en ese
+    // factor, con cualquier rotación o enderezado (la caja envolvente del
+    // giro escala igual que la imagen).
     previewSettings = {
       ...settings,
-      resize: { kind: "custom", width: pre.width, height: pre.height },
+      resize: { kind: "percent", percent: Math.max(1, Math.round(scale * 100)) },
     };
   }
 
   // El mismo procesado que el lote: si falla (GIF, AVIF no soportado,
   // quitar fondo activado...), el error exacto se propaga al panel.
   const result = await processImage(item, previewSettings);
+  // Con formato ICO, la vista previa muestra su PNG (el .ico no se ve
+  // igual en todos los navegadores).
+  const previewBlob = result.previewBlob ?? result.blob;
   return {
-    url: URL.createObjectURL(result.blob),
-    blob: result.blob,
+    url: URL.createObjectURL(previewBlob),
+    blob: previewBlob,
     width: target.width,
     height: target.height,
     scaled,
-    size: result.blob.size,
+    size: previewBlob.size,
     format: result.format,
   };
 }

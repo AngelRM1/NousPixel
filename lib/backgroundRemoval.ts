@@ -108,7 +108,8 @@ export function resetBackgroundModel(): void {
   setStatus({ state: "idle", progress: 0 });
 }
 
-async function downloadWithProgress(
+/** Descarga con progreso (se reutiliza para el modelo LaMa de quitar elementos). */
+export async function downloadWithProgress(
   url: string,
   onProgress: (loaded: number, total: number | null) => void,
 ): Promise<ArrayBuffer> {

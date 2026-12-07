@@ -271,6 +271,25 @@ export interface ImageItem {
       previa lo observa para regenerarse (el resto de deps no cambia). */
   editedVersion?: number;
   /**
+   * Borrado («Quitar elementos») aplicado en el lienzo actual (v1.8.1):
+   * true si hay al menos un borrado sin deshacer. Es propio del borrado:
+   * el desenfoque y la super-resolución comparten editedCanvas, así que
+   * leer editedCanvas para el estado de borrado mentía («Ya quitaste
+   * elementos» tras solo un desenfoque).
+   */
+  eraseApplied?: boolean;
+  /** Número de borrados aplicados que siguen en el lienzo actual. */
+  eraseSteps?: number;
+  /**
+   * Lienzo previo al primer borrado de la cadena actual (puede llevar
+   * un desenfoque o una super-resolución aplicados antes): «Volver al
+   * original» de borrado restaura a este estado, no a la imagen
+   * original. null = sin ediciones previas (la imagen original).
+   */
+  eraseBase?: HTMLCanvasElement | null;
+  /** Lienzo previo al último borrado: un paso de Deshacer de borrado. */
+  eraseLastBackup?: HTMLCanvasElement | null;
+  /**
    * Recorte libre dibujado sobre la vista previa (coordenadas normalizadas
    * 0..1 respecto a la imagen original). Tiene prioridad sobre la
    * proporción de recorte. null = sin recorte libre.

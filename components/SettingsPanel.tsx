@@ -88,6 +88,17 @@ const CROPS: { value: CropRatio; label: string }[] = [
 
 const inputCls =
   "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-cyan-500 focus:outline-none disabled:opacity-60";
+/** Botón de opción en una sola fila (v1.7.4): ocupa su parte del ancho del
+    contenedor y el texto se parte dentro del botón, nunca se sale. */
+const optionBtnCls = (active: boolean) =>
+  `min-w-0 flex-1 rounded-lg border px-1 py-2 text-xs leading-tight break-words transition ${
+    active
+      ? "border-cyan-600 bg-cyan-600 text-white"
+      : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
+  }`;
+/** Select con flecha propia centrada (v1.7.4): la flecha nativa quedaba
+    descentrada; .np-select la dibuja en background-position right center. */
+const selectCls = `${inputCls} np-select`;
 const labelCls = "mb-1 block text-sm font-semibold text-slate-700";
 
 /** Botón «Por defecto»: devuelve una sección a su valor neutro (no tocar). */
@@ -230,7 +241,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
           compresión; las secciones opcionales no se tocan. */}
       <div className="mt-4">
         <span className="text-sm font-semibold text-slate-700">⚡ Presets de un toque</span>
-        <div className="mt-1 grid grid-cols-3 gap-2">
+        <div className="mt-1 flex gap-2">
           {PRESETS.map((p) => (
             <button
               key={p.id}
@@ -238,7 +249,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               disabled={disabled}
               onClick={() => set(p.patch)}
               title={p.detail}
-              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800 transition hover:border-amber-500 hover:bg-amber-100"
+              className="min-w-0 flex-1 rounded-lg border border-amber-300 bg-amber-50 px-1 py-2 text-xs leading-tight break-words font-semibold text-amber-800 transition hover:border-amber-500 hover:bg-amber-100"
             >
               <span className="block">{p.label}</span>
               <span className="block text-[11px] font-normal text-amber-700">{p.detail}</span>
@@ -262,7 +273,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         <select
           id="formato"
           disabled={disabled}
-          className={`${inputCls} w-full`}
+          className={`${selectCls} w-full`}
           value={settings.format}
           onChange={(e) => set({ format: e.target.value as OutputFormat })}
         >
@@ -308,7 +319,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
           {resizeConfigured && <ConfiguredBadge />}
           <ResetButton onReset={() => set({ resize: { kind: "original" } })} disabled={disabled} />
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="flex gap-2">
           {(
             [
               { kind: "original", label: "Original" },
@@ -335,19 +346,15 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
                         : { kind: "width", width: opt.width },
                   })
                 }
-                className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${
-                  active
-                    ? "border-cyan-600 bg-cyan-600 text-white"
-                    : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
-                }`}
+                className={optionBtnCls(active)}
               >
-                {opt.label}
+                {opt.label.replace(" px de ancho", " px")}
               </button>
             );
           })}
           <select
             disabled={disabled}
-            className={inputCls}
+            className={`${selectCls} min-w-0 flex-1`}
             value={resize.kind === "percent" ? String(resize.percent) : ""}
             onChange={(e) =>
               e.target.value && set({ resize: { kind: "percent", percent: Number(e.target.value) } })
@@ -420,7 +427,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
           {compressionConfigured && <ConfiguredBadge />}
           <ResetButton onReset={() => set({ compression: "ninguna" })} disabled={disabled} />
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="flex gap-2">
           {(
             [
               { value: "ninguna", label: "Sin compresión", detail: "Calidad 100 %" },
@@ -435,11 +442,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               disabled={disabled}
               onClick={() => set({ compression: opt.value })}
               title={`${opt.label} · ${opt.detail}`}
-              className={`rounded-lg border px-3 py-2 text-sm transition ${
-                settings.compression === opt.value
-                  ? "border-cyan-600 bg-cyan-600 text-white"
-                  : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
-              }`}
+              className={optionBtnCls(settings.compression === opt.value)}
             >
               <span className="block font-semibold">{opt.label}</span>
               <span className="block text-xs opacity-80">{opt.detail}</span>
@@ -576,7 +579,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
             Giro fino para fotos torcidas (−45° a +45°): se suma a la rotación de 90°.
           </p>
         </div>
-        <div className="grid grid-cols-4 gap-2">
+        <div className="flex gap-2">
           {([0, 90, 180, 270] as Rotation[]).map((deg) => (
             <button
               key={deg}
@@ -584,11 +587,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               disabled={disabled}
               onClick={() => set({ rotation: deg })}
               title={`Rotar ${deg}°`}
-              className={`rounded-lg border px-3 py-2 text-sm font-medium ${
-                settings.rotation === deg
-                  ? "border-cyan-600 bg-cyan-600 text-white"
-                  : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
-              }`}
+              className={optionBtnCls(settings.rotation === deg)}
             >
               {deg}°
             </button>
@@ -624,7 +623,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         configured={filterConfigured}
         onReset={() => set({ filter: "none" })}
       >
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="flex gap-2">
           {FILTERS.map((f) => (
             <button
               key={f.value}
@@ -632,11 +631,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               disabled={disabled}
               onClick={() => set({ filter: f.value })}
               title={f.label}
-              className={`rounded-lg border px-3 py-2 text-sm font-medium ${
-                settings.filter === f.value
-                  ? "border-cyan-600 bg-cyan-600 text-white"
-                  : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
-              }`}
+              className={optionBtnCls(settings.filter === f.value)}
             >
               {f.label}
             </button>
@@ -650,7 +645,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         configured={cropConfigured}
         onReset={() => set({ crop: "original" })}
       >
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="flex gap-2">
           {CROPS.map((c) => (
             <button
               key={c.value}
@@ -658,11 +653,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               disabled={disabled}
               onClick={() => set({ crop: c.value })}
               title={c.label}
-              className={`rounded-lg border px-3 py-2 text-sm font-medium ${
-                settings.crop === c.value
-                  ? "border-cyan-600 bg-cyan-600 text-white"
-                  : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
-              }`}
+              className={optionBtnCls(settings.crop === c.value)}
             >
               {c.label}
             </button>
@@ -712,7 +703,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               <select
                 id="cuadrado-tamano"
                 disabled={disabled}
-                className={`${inputCls} w-full`}
+                className={`${selectCls} w-full`}
                 value={String(settings.fitSquare.size)}
                 onChange={(e) =>
                   set({ fitSquare: { ...settings.fitSquare, size: Number(e.target.value) } })
@@ -725,17 +716,13 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
             </div>
             <div>
               <span className={labelCls}>Fondo del lienzo</span>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex gap-2">
                 <button
                   type="button"
                   disabled={disabled}
                   onClick={() => set({ fitSquare: { ...settings.fitSquare, background: "blur" } })}
                   title="Fondo difuminado con la propia imagen"
-                  className={`rounded-lg border px-3 py-2 text-sm font-medium ${
-                    settings.fitSquare.background === "blur"
-                      ? "border-cyan-600 bg-cyan-600 text-white"
-                      : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
-                  }`}
+                  className={optionBtnCls(settings.fitSquare.background === "blur")}
                 >
                   Difuminado
                 </button>
@@ -744,11 +731,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
                   disabled={disabled}
                   onClick={() => set({ fitSquare: { ...settings.fitSquare, background: "color" } })}
                   title="Fondo de color sólido (elige el color debajo)"
-                  className={`rounded-lg border px-3 py-2 text-sm font-medium ${
-                    settings.fitSquare.background === "color"
-                      ? "border-cyan-600 bg-cyan-600 text-white"
-                      : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
-                  }`}
+                  className={optionBtnCls(settings.fitSquare.background === "color")}
                 >
                   Color sólido
                 </button>
@@ -845,7 +828,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               <select
                 id="marca-pos"
                 disabled={disabled}
-                className={`${inputCls} w-full`}
+                className={`${selectCls} w-full`}
                 value={wm.position}
                 onChange={(e) => set({ watermark: { ...wm, position: e.target.value as WatermarkPosition } })}
               >
@@ -998,17 +981,13 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         </p>
         <div className="mt-3">
           <span className={labelCls}>Rellenar el fondo quitado con un color (opcional)</span>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex gap-2">
             <button
               type="button"
               disabled={disabled}
               onClick={() => set({ bgFillColor: null })}
               title="Mantener el fondo transparente"
-              className={`rounded-lg border px-3 py-2 text-sm font-medium ${
-                settings.bgFillColor === null
-                  ? "border-cyan-600 bg-cyan-600 text-white"
-                  : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
-              }`}
+              className={optionBtnCls(settings.bgFillColor === null)}
             >
               Transparente
             </button>
@@ -1017,11 +996,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               disabled={disabled}
               onClick={() => set({ bgFillColor: "#ffffff" })}
               title="Rellenar el fondo quitado con un color"
-              className={`rounded-lg border px-3 py-2 text-sm font-medium ${
-                settings.bgFillColor !== null
-                  ? "border-cyan-600 bg-cyan-600 text-white"
-                  : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
-              }`}
+              className={optionBtnCls(settings.bgFillColor !== null)}
             >
               Color sólido
             </button>
@@ -1227,7 +1202,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
                     disabled={disabled}
                     title={title}
                     aria-pressed={erase.mode === value}
-                    className={`rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-50 ${
+                    className={`min-w-0 flex-1 rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-50 ${
                       erase.mode === value
                         ? "bg-cyan-600 text-white"
                         : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"

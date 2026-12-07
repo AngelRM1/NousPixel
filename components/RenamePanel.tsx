@@ -14,6 +14,8 @@ interface Props {
 
 const inputCls =
   "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-cyan-500 focus:outline-none disabled:opacity-60";
+/** Select con flecha propia centrada (v1.7.4, ver .np-select en globals.css). */
+const selectCls = `${inputCls} np-select`;
 const labelCls = "mb-1 block text-sm font-semibold text-slate-700";
 
 export default function RenamePanel({ settings, onChange, disabled, previewNames, previewError }: Props) {
@@ -89,7 +91,7 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
               <select
                 id="separador"
                 disabled={disabled}
-                className={`${inputCls} w-full`}
+                className={`${selectCls} w-full`}
                 value={rename.separator}
                 onChange={(e) => setRename({ separator: e.target.value as "-" | "_" })}
               >
@@ -107,7 +109,7 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
               <select
                 id="consecutivo"
                 disabled={disabled}
-                className={`${inputCls} w-full`}
+                className={`${selectCls} w-full`}
                 value={rename.sequence}
                 onChange={(e) => setRename({ sequence: e.target.value as SequenceType, start: e.target.value === "numerico" ? "1" : e.target.value === "alfabetico" ? "A" : "I" })}
               >
@@ -138,7 +140,7 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
                 <select
                   id="relleno"
                   disabled={disabled}
-                  className={`${inputCls} w-full`}
+                  className={`${selectCls} w-full`}
                   value={String(rename.padDigits)}
                   onChange={(e) => setRename({ padDigits: Number(e.target.value) as 0 | 2 | 3 | 4 })}
                 >

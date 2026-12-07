@@ -74,15 +74,8 @@ export default function ImageList({ items, onRemove, disabled, onReorder }: Prop
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   if (items.length === 0) return null;
   return (
-    <section className="mt-6">
-      <h2 className="text-lg font-bold text-slate-900">Imágenes ({items.length})</h2>
-      {items.length > 1 && (
-        <p className="mt-1 text-xs text-slate-500">
-          Arrastra una imagen por el asa ⠿ para cambiar su orden: el orden manda en el
-          renombrado y en el ZIP.
-        </p>
-      )}
-      <ul className="mt-3 space-y-3">
+    <section className="mt-4">
+      <ul className="space-y-3">
         {items.map((item) => {
           const pct =
             item.status === "listo" && item.resultSize !== undefined

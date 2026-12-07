@@ -3,7 +3,7 @@
 import ImageList from "@/components/ImageList";
 import UploadArea from "@/components/UploadArea";
 import type { ModelStatus } from "@/lib/backgroundRemoval";
-import { formatEstimatedTime, type BatchSummary } from "@/lib/limits";
+import { type BatchSummary } from "@/lib/limits";
 import { formatBytes, type ImageItem } from "@/lib/types";
 
 interface Props {
@@ -45,10 +45,11 @@ interface Props {
 }
 
 /**
- * Contenido completo del panel de imágenes: subida, resumen del lote,
- * lista, progreso y acciones (Iniciar / Descargar / Limpiar). Se usa
- * igual en el panel flotante de escritorio y en la sección «Tus imágenes»
- * del acordeón móvil.
+ * Contenido completo del panel de imágenes: subida, lista, progreso y
+ * acciones (Iniciar / Descargar / Limpiar). El resumen del lote vive al
+ * pie del preview (BatchSummaryCard, en page.tsx). Se usa igual en el
+ * panel flotante de escritorio y en la sección «Tus imágenes» del
+ * acordeón móvil.
  */
 export default function ImagesPanelContent({
   items,
@@ -113,117 +114,6 @@ export default function ImagesPanelContent({
 
         {items.length > 0 && (
           <>
-            {/* Resumen del lote: cálculo previo, siempre visible */}
-            {!processing && (
-              <div
-                className={`mt-4 rounded-2xl border p-4 ${
-                  batchSummary.semaphore === "rojo"
-                    ? "border-red-300 bg-red-50"
-                    : batchSummary.semaphore === "ambar"
-                      ? "border-amber-300 bg-amber-50"
-                      : "border-emerald-300 bg-emerald-50"
-                }`}
-                role="status"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm font-bold text-slate-800">📋 Resumen del lote</p>
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-bold text-white ${
-                      batchSummary.semaphore === "rojo"
-                        ? "bg-red-600"
-                        : batchSummary.semaphore === "ambar"
-                          ? "bg-amber-600"
-                          : "bg-emerald-600"
-                    }`}
-                  >
-                    {batchSummary.semaphore === "rojo"
-                      ? "🔴 Límite excedido"
-                      : batchSummary.semaphore === "ambar"
-                        ? "🟡 Lote pesado"
-                        : "🟢 Listo, lote ligero"}
-                  </span>
-                </div>
-
-                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm text-slate-700">
-                  <div>
-                    <dt className="font-semibold">Imágenes</dt>
-                    <dd>
-                      {batchSummary.count} cargadas · {batchSummary.candidates.length} válidas
-                      para procesar
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="font-semibold">Tamaño total</dt>
-                    <dd>{formatBytes(batchSummary.totalBytes)}</dd>
-                  </div>
-                  <div>
-                    <dt className="font-semibold">Megapíxeles totales</dt>
-                    <dd>{batchSummary.totalMegapixels.toFixed(1)} MP</dd>
-                  </div>
-                  <div>
-                    <dt className="font-semibold">Memoria est. de decodificación</dt>
-                    <dd>{formatBytes(batchSummary.totalDecodeBytes)}</dd>
-                  </div>
-                  <div>
-                    <dt className="font-semibold">Tiempo estimado</dt>
-                    <dd>{formatEstimatedTime(batchSummary.estimatedSeconds)}</dd>
-                  </div>
-                  <div>
-                    <dt className="font-semibold">Límites</dt>
-                    <dd>30 img · 25 MB/img · 200 MB · 200 MP · 100 MP/img</dd>
-                  </div>
-                </dl>
-                <p className="mt-2 text-xs text-slate-500">
-                  Estimación: la memoria es ancho × alto × 4 bytes por imagen (Canvas usa
-                  además un búfer de salida del mismo tamaño); el tiempo es ~0,5 s por
-                  megapíxel en escritorio y varía según el dispositivo, el navegador y los
-                  ajustes.
-                </p>
-
-                {batchSummary.semaphore === "ambar" && (
-                  <p className="mt-3 rounded-lg bg-amber-100 px-3 py-2 text-sm font-medium text-amber-800">
-                    Este lote puede tardar: si quieres que vaya más rápido, baja la
-                    resolución de salida o divídelo en dos lotes. Puedes iniciar igualmente.
-                  </p>
-                )}
-                {batchSummary.semaphore === "rojo" && (
-                  <div className="mt-3" role="alert">
-                    <p className="text-sm font-bold text-red-800">
-                      Iniciar está bloqueado hasta quitar imágenes o dividir el lote:
-                    </p>
-                    <ul className="mt-1 list-disc pl-5 text-sm text-red-800">
-                      {batchSummary.hardIssues.map((issue) => (
-                        <li key={issue}>{issue}</li>
-                      ))}
-                    </ul>
-                    <button
-                      type="button"
-                      onClick={onSplit}
-                      className="mt-3 rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700"
-                    >
-                      Procesar solo las primeras que caben ({batchSummary.fit.length} de{" "}
-                      {batchSummary.candidates.length})
-                    </button>
-                  </div>
-                )}
-                {batchSummary.individualOmitted.length > 0 && (
-                  <div className="mt-3">
-                    <p className="text-sm font-bold text-amber-800">
-                      Se omitirán {batchSummary.individualOmitted.length} por superar el
-                      límite por imagen (el resto sigue):
-                    </p>
-                    <ul className="mt-1 list-disc pl-5 text-sm text-amber-800">
-                      {batchSummary.individualOmitted.map(({ item, reasons }) => (
-                        <li key={item.id}>
-                          «{item.file.name}»: {reasons.join("; ")}.
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            )}
-
             <ImageList items={items} onRemove={onRemoveItem} disabled={processing} onReorder={onReorder} />
 
             {processing && progress.total > 0 && (
@@ -386,12 +276,15 @@ export default function ImagesPanelContent({
             </p>
           </>
         )}
-        <div className="mt-2 flex gap-2">
+        {/* Acciones en vertical: cada botón ocupa todo el ancho de la
+            sección, para que ninguno quede cortado (antes «Limpiar» no
+            cabía en la fila con Descargar y Descargar PDF). */}
+        <div className="mt-2 flex flex-col gap-2">
           <button
             type="button"
             onClick={onDownload}
             disabled={processing || readyCount === 0}
-            className="flex-1 rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-bold text-white shadow hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-full rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-bold text-white shadow hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             ⬇ Descargar {items.length > 1 ? "ZIP" : "imagen"}
             {readyCount > 0 ? ` (${readyCount})` : ""}
@@ -401,7 +294,7 @@ export default function ImagesPanelContent({
             onClick={onDownloadPdf}
             disabled={processing || readyCount === 0}
             title="Un PDF con las imágenes procesadas, una por página"
-            className="flex-1 rounded-xl border-2 border-emerald-600 bg-white px-6 py-2.5 text-sm font-bold text-emerald-700 shadow-sm hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-full rounded-xl border-2 border-emerald-600 bg-white px-6 py-2.5 text-sm font-bold text-emerald-700 shadow-sm hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             📄 Descargar PDF
             {readyCount > 0 ? ` (${readyCount})` : ""}
@@ -410,7 +303,7 @@ export default function ImagesPanelContent({
             type="button"
             onClick={onClear}
             disabled={processing}
-            className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             Limpiar
           </button>

@@ -583,12 +583,23 @@ export default function Home() {
       setItems((prev) =>
         prev.map((i) => {
           if (i.id !== item.id) return i;
+          // v1.8.1: el estado de borrado es propio (eraseApplied/eraseBase/
+          // eraseLastBackup) y no se lee de editedCanvas, que comparten el
+          // desenfoque y la super-resolución. eraseBase guarda el lienzo
+          // previo al primer borrado de la cadena (puede llevar un
+          // desenfoque aplicado antes) para que «Volver al original» de
+          // borrado lo conserve.
+          const prevSteps = i.eraseSteps ?? 0;
           return {
             ...i,
             ...staleResultFields(i),
             editedBackup: i.editedCanvas ?? null,
             editedCanvas: result,
             editedVersion: (i.editedVersion ?? 0) + 1,
+            eraseApplied: true,
+            eraseSteps: prevSteps + 1,
+            eraseBase: prevSteps === 0 ? (i.editedCanvas ?? null) : i.eraseBase,
+            eraseLastBackup: i.editedCanvas ?? null,
           };
         }),
       );
@@ -617,16 +628,25 @@ export default function Home() {
 
   const handleEraseUndo = useCallback(() => {
     const item = selectedItem;
-    if (!item || item.editedBackup === undefined) return;
+    // v1.8.1: deshacer solo el borrado, con su propio respaldo. El
+    // respaldo compartido (editedBackup) lo reescriben el desenfoque y
+    // la super-resolución, así que leerlo aquí podía deshacer lo que no
+    // era (o habilitar Deshacer tras solo un desenfoque).
+    if (!item || !item.eraseApplied || item.eraseLastBackup === undefined) return;
     setItems((prev) =>
       prev.map((i) => {
         if (i.id !== item.id) return i;
+        const steps = Math.max(0, (i.eraseSteps ?? 1) - 1);
         return {
           ...i,
           ...staleResultFields(i),
-          editedCanvas: i.editedBackup ?? undefined,
+          editedCanvas: i.eraseLastBackup ?? undefined,
           editedBackup: undefined,
           editedVersion: (i.editedVersion ?? 0) + 1,
+          eraseApplied: steps > 0,
+          eraseSteps: steps,
+          eraseBase: steps > 0 ? i.eraseBase : undefined,
+          eraseLastBackup: undefined,
         };
       }),
     );
@@ -636,21 +656,33 @@ export default function Home() {
 
   const handleEraseResetOriginal = useCallback(() => {
     const item = selectedItem;
-    if (!item || !item.editedCanvas) return;
+    // v1.8.1: «Volver al original» de borrado restaura el estado previo
+    // al primer borrado (eraseBase), no la imagen original: un desenfoque
+    // o una super-resolución aplicados antes del borrado se conservan.
+    if (!item || !item.eraseApplied) return;
+    const hadPriorEdit = item.eraseBase !== undefined && item.eraseBase !== null;
     setItems((prev) =>
       prev.map((i) => {
         if (i.id !== item.id) return i;
         return {
           ...i,
           ...staleResultFields(i),
-          editedCanvas: undefined,
+          editedCanvas: i.eraseBase ?? undefined,
           editedBackup: undefined,
           editedVersion: (i.editedVersion ?? 0) + 1,
+          eraseApplied: false,
+          eraseSteps: 0,
+          eraseBase: undefined,
+          eraseLastBackup: undefined,
         };
       }),
     );
     setSummary(null);
-    setNotice("Imagen restaurada a la original.");
+    setNotice(
+      hadPriorEdit
+        ? "Borrados eliminados; se conservan los cambios aplicados antes del borrado."
+        : "Imagen restaurada a la original.",
+    );
   }, [selectedItem]);
 
   /** LaMa IA solo cuando la imagen cabe en 512×512. */
@@ -674,8 +706,11 @@ export default function Home() {
     mode: eraseMode,
     onModeChange: setEraseMode,
     hasMask: eraseHasMask,
-    hasEdit: !!selectedItem?.editedCanvas,
-    canUndo: selectedItem?.editedBackup !== undefined,
+    // v1.8.1: el estado de borrado es propio (eraseApplied/eraseLastBackup).
+    // Leer editedCanvas/editedBackup aquí mentía: el desenfoque y la
+    // super-resolución escriben en ese mismo lienzo compartido.
+    hasEdit: !!selectedItem?.eraseApplied,
+    canUndo: !!selectedItem?.eraseApplied && selectedItem?.eraseLastBackup !== undefined,
     busy: eraseBusy,
     lamaAvailable: eraseLamaAvailable,
     lamaUnavailableReason: eraseLamaReason,

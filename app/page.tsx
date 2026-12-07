@@ -94,6 +94,7 @@ function MobileSection({
         type="button"
         onClick={onToggle}
         aria-expanded={open}
+        title={`Mostrar u ocultar la sección ${title}`}
         className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
       >
         <span className="text-base font-bold text-slate-900">{title}</span>
@@ -905,6 +906,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => setLeftOpen(true)}
+                title="Abrir panel de imágenes"
                 className="rounded-xl bg-cyan-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-cyan-700 lg:hidden"
               >
                 🖼 Imágenes
@@ -919,7 +921,6 @@ export default function Home() {
               processing={processing}
               fill
               modelStatus={modelStatus}
-              onRemove={removeItem}
               eraseActive={eraseActive}
               eraseMask={currentEraseMask}
               eraseMaskVersion={eraseMaskVersion}
@@ -946,6 +947,7 @@ export default function Home() {
           <button
             type="button"
             aria-label="Cerrar paneles"
+            title="Cerrar paneles"
             onClick={() => {
               setLeftOpen(false);
               setRightOpen(false);
@@ -978,6 +980,8 @@ export default function Home() {
             modelStatus={modelStatus}
             onAddFiles={addFiles}
             onRemoveItem={removeItem}
+            selectedId={previewSelectedId}
+            onSelectImage={setPreviewId}
             onReorder={reorderItems}
             onPaste={handlePaste}
             onStart={() => void startProcessing()}
@@ -1018,6 +1022,7 @@ export default function Home() {
             onClick={() => setLeftOpen(true)}
             className="fixed top-1/2 left-0 z-30 hidden -translate-y-1/2 rounded-r-xl bg-white/90 px-2 py-4 text-sm font-bold text-cyan-700 shadow-lg ring-1 ring-slate-200 backdrop-blur hover:bg-white lg:block"
             aria-label="Abrir panel de imágenes"
+            title="Abrir panel de imágenes"
           >
             › <span className="hidden xl:inline">Imágenes</span>
           </button>
@@ -1028,6 +1033,7 @@ export default function Home() {
             onClick={() => setRightOpen(true)}
             className="fixed top-1/2 right-0 z-30 hidden -translate-y-1/2 rounded-l-xl bg-white/90 px-2 py-4 text-sm font-bold text-cyan-700 shadow-lg ring-1 ring-slate-200 backdrop-blur hover:bg-white lg:block"
             aria-label="Abrir panel de ajustes"
+            title="Abrir panel de ajustes"
           >
             <span className="hidden xl:inline">Ajustes</span> ‹
           </button>
@@ -1038,6 +1044,7 @@ export default function Home() {
           <button
             type="button"
             onClick={() => setLeftOpen(true)}
+            title="Abrir panel de imágenes"
             className="fixed bottom-4 left-4 z-30 rounded-full bg-cyan-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg hover:bg-cyan-700 lg:hidden"
           >
             🖼 Imágenes
@@ -1047,6 +1054,7 @@ export default function Home() {
           <button
             type="button"
             onClick={() => setRightOpen(true)}
+            title="Abrir panel de ajustes"
             className="fixed bottom-4 right-4 z-30 rounded-full bg-cyan-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg hover:bg-cyan-700 lg:hidden"
           >
             ⚙ Ajustes
@@ -1086,6 +1094,8 @@ export default function Home() {
                   modelStatus={modelStatus}
                   onAddFiles={addFiles}
                   onRemoveItem={removeItem}
+                  selectedId={previewSelectedId}
+                  onSelectImage={setPreviewId}
                   onReorder={reorderItems}
                   onPaste={handlePaste}
                   onStart={() => void startProcessing()}
@@ -1135,8 +1145,7 @@ export default function Home() {
                       processing={processing}
                       bare
                       modelStatus={modelStatus}
-                      onRemove={removeItem}
-                      eraseActive={eraseActive}
+                              eraseActive={eraseActive}
                       eraseMask={currentEraseMask}
                       eraseMaskVersion={eraseMaskVersion}
                       eraseBrushSize={eraseBrushSize}
@@ -1175,6 +1184,7 @@ export default function Home() {
                     (batchSummary.candidates.length === 0 && readyCount === 0) ||
                     (batchSummary.candidates.length > 0 && batchSummary.blocked)
                   }
+                  title="Iniciar el procesado o volver a procesar con los ajustes actuales"
                   className="flex-1 rounded-xl bg-cyan-600 px-6 py-3 text-base font-bold text-white shadow hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {processing
@@ -1189,6 +1199,7 @@ export default function Home() {
                   type="button"
                   onClick={handleDownload}
                   disabled={processing || readyCount === 0}
+                  title="Descargar las imágenes procesadas"
                   className="rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   ⬇ Descargar{readyCount > 0 ? ` (${readyCount})` : ""}
@@ -1214,6 +1225,7 @@ export default function Home() {
                 onClick={() => setShowDonations(false)}
                 className="rounded-lg px-2 py-1 text-sm font-bold text-slate-500 hover:bg-slate-100"
                 aria-label="Cerrar donaciones"
+                title="Cerrar donaciones"
               >
                 ✕ Cerrar
               </button>

@@ -4,6 +4,8 @@ import RenamePanel from "@/components/RenamePanel";
 import SettingsPanel from "@/components/SettingsPanel";
 import type { ModelStatus } from "@/lib/backgroundRemoval";
 import type { EraseEngine, EraseStatus } from "@/lib/objectRemoval";
+import type { CustomPreset } from "@/lib/presets";
+import type { SuperresStatus } from "@/lib/superres";
 import type { EditorSettings, ImageItem } from "@/lib/types";
 
 interface Props {
@@ -35,6 +37,42 @@ interface Props {
     onUndo: () => void;
     onResetOriginal: () => void;
   };
+  /** Presets propios (los lleva page.tsx; se reenvían tal cual). */
+  customPresets?: CustomPreset[];
+  onSaveCustomPreset?: (name: string) => void;
+  onApplyCustomPreset?: (preset: CustomPreset) => void;
+  onDeleteCustomPreset?: (id: string) => void;
+  /** Logo de la marca de agua (modo Logo). */
+  watermarkLogo?: { url: string; name: string } | null;
+  onWatermarkLogoChange?: (file: File | null) => void;
+  /** Imágenes marcadas para el alcance «Solo seleccionadas» de Metadatos. */
+  scopeSelectedCount?: number;
+  /** Pincel de desenfoque (lo lleva page.tsx; se reenvía tal cual). */
+  blur?: {
+    active: boolean;
+    onActiveChange: (open: boolean) => void;
+    mode: "add" | "erase";
+    onModeChange: (mode: "add" | "erase") => void;
+    brushSize: number;
+    onBrushSizeChange: (size: number) => void;
+    radius: number;
+    onRadiusChange: (radius: number) => void;
+    busy: boolean;
+    hasMask: boolean;
+    onApply: () => void;
+    onClearMask: () => void;
+  };
+  /** Super-resolución IA (la lleva page.tsx; se reenvía tal cual). */
+  superres?: {
+    scale: 2 | 4;
+    onScaleChange: (scale: 2 | 4) => void;
+    status: SuperresStatus;
+    busy: boolean;
+    onApply: () => void;
+    available: boolean;
+    unavailableReason?: string;
+    onRetry?: () => void;
+  };
   /** Solo en escritorio: muestra el encabezado con el botón Ocultar. */
   onHide?: () => void;
 }
@@ -52,6 +90,15 @@ export default function SettingsPanelContent({
   modelStatus,
   renameInfo,
   erase,
+  customPresets,
+  onSaveCustomPreset,
+  onApplyCustomPreset,
+  onDeleteCustomPreset,
+  watermarkLogo,
+  onWatermarkLogoChange,
+  scopeSelectedCount,
+  blur,
+  superres,
   onHide,
 }: Props) {
   return (
@@ -88,6 +135,15 @@ export default function SettingsPanelContent({
                 modelStatus={modelStatus}
                 erase={erase}
                 hasFreeCrop={items.some((i) => i.freeCrop)}
+                customPresets={customPresets}
+                onSaveCustomPreset={onSaveCustomPreset}
+                onApplyCustomPreset={onApplyCustomPreset}
+                onDeleteCustomPreset={onDeleteCustomPreset}
+                watermarkLogo={watermarkLogo}
+                onWatermarkLogoChange={onWatermarkLogoChange}
+                scopeSelectedCount={scopeSelectedCount}
+                blur={blur}
+                superres={superres}
               />
             </div>
 

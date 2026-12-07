@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { formatBytes, savedPercent, type ImageItem } from "@/lib/types";
+import { formatBytes, savedPercent, type ImageItem, type MetadataSettings } from "@/lib/types";
 
 interface Props {
   items: ImageItem[];
@@ -15,6 +15,14 @@ interface Props {
   /** Reordenar arrastrando: mueve fromId justo antes de toId. El orden
       manda en el renombrado y en el ZIP. */
   onReorder?: (fromId: string, toId: string) => void;
+  /** Ajustes de metadatos (para la insignia y el checkbox de alcance). */
+  metadata?: MetadataSettings;
+  /** Alterna si la imagen entra en el alcance «Solo seleccionadas». */
+  onToggleMetaSelected?: (id: string) => void;
+  /** Abre el visor de metadatos de la imagen (bajo demanda). */
+  onShowMetadata?: (item: ImageItem) => void;
+  /** Copia la imagen procesada al portapapeles como PNG. */
+  onCopy?: (item: ImageItem) => void;
 }
 
 const STATUS_LABEL: Record<ImageItem["status"], string> = {
@@ -73,7 +81,7 @@ function CompareView({ item }: { item: ImageItem }) {
   );
 }
 
-export default function ImageList({ items, onRemove, disabled, onReorder, selectedId, onSelect }: Props) {
+export default function ImageList({ items, onRemove, disabled, onReorder, selectedId, onSelect, metadata, onToggleMetaSelected, onShowMetadata, onCopy }: Props) {
   const [compareId, setCompareId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
@@ -87,6 +95,22 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
               ? savedPercent(item.file.size, item.resultSize)
               : null;
           const showCompare = compareId === item.id && item.status === "listo";
+          // Insignia de metadatos: solo si la imagen entra en el alcance.
+          const inMetaScope =
+            !metadata || metadata.scope === "todas" || item.metaSelected === true;
+          let metaBadge: string | null = null;
+          if (metadata && inMetaScope) {
+            if (metadata.mode === "todos") {
+              metaBadge = "Sin metadatos";
+            } else {
+              const names: string[] = [];
+              if (metadata.fields.gps) names.push("GPS");
+              if (metadata.fields.camera) names.push("Cámara");
+              if (metadata.fields.date) names.push("Fecha");
+              if (metadata.fields.other) names.push("Otros");
+              metaBadge = names.length > 0 ? `Sin ${names.join(", ")}` : "Metadatos intactos";
+            }
+          }
           return (
             <li
               key={item.id}
@@ -165,7 +189,48 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
                     <p className="mt-1 text-xs font-medium text-cyan-700">Procesando…</p>
                   )}
                   <p className="mt-1 text-xs text-slate-400">{STATUS_LABEL[item.status]}</p>
+                  {metaBadge && (
+                    <p className="mt-1">
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                        🏷️ {metaBadge}
+                      </span>
+                    </p>
+                  )}
                   <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    {metadata?.scope === "seleccionadas" && (
+                      <label
+                        className="flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-700"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={!!item.metaSelected}
+                          onChange={() => onToggleMetaSelected?.(item.id)}
+                          title="Incluir esta imagen en la limpieza de metadatos"
+                          aria-label={`Incluir ${item.file.name} en la limpieza de metadatos`}
+                          className="accent-cyan-600"
+                        />
+                        En limpieza
+                      </label>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onShowMetadata?.(item)}
+                      title="Ver los metadatos de esta imagen (fecha, cámara, GPS si los tiene)"
+                      className="text-xs font-semibold text-slate-700 hover:underline"
+                    >
+                      🏷️ Metadatos
+                    </button>
+                    {item.status === "listo" && item.resultBlob && (
+                      <button
+                        type="button"
+                        onClick={() => onCopy?.(item)}
+                        title="Copiar la imagen procesada al portapapeles como PNG"
+                        className="text-xs font-semibold text-cyan-700 hover:underline"
+                      >
+                        📋 Copiar
+                      </button>
+                    )}
                     {item.status === "listo" && item.resultUrl && (
                       <button
                         type="button"

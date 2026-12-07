@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef, useState } from "react";
 import Spinner from "@/components/Spinner";
 import {
   ensureModel,
@@ -18,11 +19,13 @@ import {
   type EraseEngine,
   type EraseStatus,
 } from "@/lib/objectRemoval";
-import { PRESETS } from "@/lib/presets";
+import { PRESETS, type CustomPreset } from "@/lib/presets";
+import type { SuperresStatus } from "@/lib/superres";
 import type {
   CropRatio,
   EditorSettings,
   FilterPreset,
+  FitSquarePosition,
   OutputFormat,
   Rotation,
   WatermarkPosition,
@@ -57,6 +60,47 @@ interface Props {
     onClearMask: () => void;
     onUndo: () => void;
     onResetOriginal: () => void;
+  };
+  /** Presets propios del usuario (los guarda page.tsx en localStorage). */
+  customPresets?: CustomPreset[];
+  /** Guarda el preset actual (formato + resolución + compresión) con este nombre. */
+  onSaveCustomPreset?: (name: string) => void;
+  /** Aplica un preset propio (su formato, resolución y compresión). */
+  onApplyCustomPreset?: (preset: CustomPreset) => void;
+  /** Elimina un preset propio. */
+  onDeleteCustomPreset?: (id: string) => void;
+  /** Logo subido para la marca de agua (modo Logo); null si no hay logo. */
+  watermarkLogo?: { url: string; name: string } | null;
+  /** Sube (o quita, con null) el logo de la marca de agua. */
+  onWatermarkLogoChange?: (file: File | null) => void;
+  /** Imágenes marcadas para el alcance «Solo seleccionadas» de Metadatos. */
+  scopeSelectedCount?: number;
+  /** Pincel de desenfoque: todo el estado lo lleva page.tsx. */
+  blur?: {
+    active: boolean;
+    onActiveChange: (open: boolean) => void;
+    mode: "add" | "erase";
+    onModeChange: (mode: "add" | "erase") => void;
+    brushSize: number;
+    onBrushSizeChange: (size: number) => void;
+    radius: number;
+    onRadiusChange: (radius: number) => void;
+    busy: boolean;
+    hasMask: boolean;
+    onApply: () => void;
+    onClearMask: () => void;
+  };
+  /** Super-resolución IA: todo el estado lo lleva page.tsx. */
+  superres?: {
+    scale: 2 | 4;
+    onScaleChange: (scale: 2 | 4) => void;
+    status: SuperresStatus;
+    busy: boolean;
+    onApply: () => void;
+    available: boolean;
+    unavailableReason?: string;
+    /** Reintenta la descarga del modelo tras un error (opcional). */
+    onRetry?: () => void;
   };
 }
 
@@ -187,11 +231,32 @@ function Section({
   );
 }
 
-export default function SettingsPanel({ settings, onChange, disabled, modelStatus, erase, hasFreeCrop }: Props) {
+export default function SettingsPanel({
+  settings,
+  onChange,
+  disabled,
+  modelStatus,
+  erase,
+  hasFreeCrop,
+  customPresets = [],
+  onSaveCustomPreset,
+  onApplyCustomPreset,
+  onDeleteCustomPreset,
+  watermarkLogo = null,
+  onWatermarkLogoChange,
+  scopeSelectedCount = 0,
+  blur,
+  superres,
+}: Props) {
   const set = (patch: Partial<EditorSettings>) => onChange({ ...settings, ...patch });
   const resize = settings.resize;
   const adj = settings.adjustments;
   const wm = settings.watermark;
+  const meta = settings.metadata;
+  /** Nombre del preset propio que se está escribiendo. */
+  const [customPresetName, setCustomPresetName] = useState("");
+  /** Input del logo de la marca de agua (para limpiarlo al quitar el logo). */
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
 
   // --- Qué secciones tienen algo configurado (no neutro): resaltan ---
   const formatConfigured = settings.format !== "original";
@@ -203,7 +268,10 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
     adj.contrast !== 100 ||
     adj.saturation !== 100 ||
     adj.grayscale ||
-    adj.sepia;
+    adj.sepia ||
+    adj.temperature !== 0 ||
+    adj.tint !== 0 ||
+    adj.autoEnhance;
   const rotationConfigured =
     settings.rotation !== 0 ||
     settings.straighten !== 0 ||
@@ -211,12 +279,24 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
     settings.flipV;
   const filterConfigured = settings.filter !== "none";
   const cropConfigured = settings.crop !== "original" || !!hasFreeCrop;
-  const fitSquareConfigured = settings.fitSquare.enabled;
-  const watermarkConfigured = wm.enabled;
+  const fitSquareConfigured =
+    settings.fitSquare.enabled ||
+    settings.fitSquare.mode !== "completa" ||
+    settings.fitSquare.position !== "centro";
+  const watermarkConfigured =
+    wm.enabled || wm.mode !== "texto" || wm.logoScale !== 25;
   const frameConfigured = settings.frame.enabled;
   const jpgBgConfigured = settings.backgroundColor.toLowerCase() !== "#ffffff";
   const bgRemovalConfigured = settings.removeBackground || settings.bgFillColor !== null;
   const eraseConfigured = !!erase && (erase.hasMask || erase.hasEdit);
+  /** Neutro de Metadatos: quitar todos + los 4 campos + todas las imágenes. */
+  const metadataConfigured =
+    meta.mode !== "todos" ||
+    !meta.fields.gps ||
+    !meta.fields.camera ||
+    !meta.fields.date ||
+    !meta.fields.other ||
+    meta.scope !== "todas";
 
   const slider = (label: string, value: number, onChangeValue: (v: number) => void) => (
     <div>
@@ -239,6 +319,10 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="text-lg font-bold text-slate-900">⚙️ Configuración</h2>
+      <p className="mt-1 text-xs text-slate-500">
+        Tus ajustes se guardan en este navegador y se restauran al volver. Las imágenes y
+        las máscaras nunca se guardan.
+      </p>
 
       {/* Presets de un toque: atajos que ajustan formato, resolución y
           compresión; las secciones opcionales no se tocan. */}
@@ -262,6 +346,63 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         <p className="mt-1 text-xs text-slate-500">
           Cada preset es un atajo: después puedes afinar cualquier ajuste a mano.
         </p>
+        {/* Presets propios: guardan el ajuste actual de formato,
+            resolución y compresión con un nombre, en este navegador. */}
+        <div className="mt-3 flex gap-2">
+          <input
+            type="text"
+            disabled={disabled}
+            className={`${inputCls} min-w-0 flex-1`}
+            placeholder="Nombre del preset (ej. Para Instagram)"
+            value={customPresetName}
+            onChange={(e) => setCustomPresetName(e.target.value)}
+            aria-label="Nombre del preset propio"
+          />
+          <button
+            type="button"
+            disabled={disabled || !customPresetName.trim()}
+            onClick={() => {
+              onSaveCustomPreset?.(customPresetName.trim());
+              setCustomPresetName("");
+            }}
+            title="Guardar el formato, la resolución y la compresión actuales como preset propio"
+            className="shrink-0 rounded-lg bg-cyan-600 px-3 py-2 text-xs font-bold text-white hover:bg-cyan-700 disabled:opacity-50"
+          >
+            Guardar preset actual
+          </button>
+        </div>
+        {customPresets.length > 0 && (
+          <ul className="mt-2 space-y-1">
+            {customPresets.map((p) => (
+              <li
+                key={p.id}
+                className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5"
+              >
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-700">
+                  {p.name}
+                </span>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onApplyCustomPreset?.(p)}
+                  title={`Aplicar el preset «${p.name}» (formato, resolución y compresión)`}
+                  className="shrink-0 rounded-lg bg-cyan-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-cyan-700 disabled:opacity-50"
+                >
+                  Aplicar
+                </button>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onDeleteCustomPreset?.(p.id)}
+                  title={`Eliminar el preset «${p.name}»`}
+                  className="shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                >
+                  Eliminar
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {/* Formato */}
@@ -517,13 +658,66 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         hint="Brillo, contraste y saturación en 100 % = sin cambio"
         configured={colorConfigured}
         onReset={() =>
-          set({ adjustments: { brightness: 100, contrast: 100, saturation: 100, grayscale: false, sepia: false } })
+          set({ adjustments: { brightness: 100, contrast: 100, saturation: 100, grayscale: false, sepia: false, temperature: 0, tint: 0, autoEnhance: false } })
         }
       >
         <div className="space-y-3">
           {slider("Brillo", adj.brightness, (v) => set({ adjustments: { ...adj, brightness: v } }))}
           {slider("Contraste", adj.contrast, (v) => set({ adjustments: { ...adj, contrast: v } }))}
           {slider("Saturación", adj.saturation, (v) => set({ adjustments: { ...adj, saturation: v } }))}
+          <div>
+            <label className={labelCls}>
+              Temperatura: {adj.temperature > 0 ? `+${adj.temperature}` : adj.temperature}
+            </label>
+            <input
+              type="range"
+              min={-100}
+              max={100}
+              step={1}
+              disabled={disabled}
+              className="w-full accent-cyan-600"
+              value={adj.temperature}
+              onChange={(e) => set({ adjustments: { ...adj, temperature: Number(e.target.value) } })}
+              aria-label="Temperatura de color"
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              0 es neutro: valores negativos enfrían (más azul) y positivos calientan (más rojo).
+            </p>
+          </div>
+          <div>
+            <label className={labelCls}>
+              Tinte: {adj.tint > 0 ? `+${adj.tint}` : adj.tint}
+            </label>
+            <input
+              type="range"
+              min={-100}
+              max={100}
+              step={1}
+              disabled={disabled}
+              className="w-full accent-cyan-600"
+              value={adj.tint}
+              onChange={(e) => set({ adjustments: { ...adj, tint: Number(e.target.value) } })}
+              aria-label="Tinte de color"
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              0 es neutro: valores negativos tiran a magenta y positivos a verde.
+            </p>
+          </div>
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              disabled={disabled}
+              checked={adj.autoEnhance}
+              onChange={(e) => set({ adjustments: { ...adj, autoEnhance: e.target.checked } })}
+              className="mt-0.5 accent-cyan-600"
+            />
+            <span>
+              Mejora automática
+              <span className="block text-xs text-slate-500">
+                Estira el contraste por percentiles; no toca nada más.
+              </span>
+            </span>
+          </label>
           <div className="flex flex-wrap gap-4">
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <input
@@ -550,9 +744,9 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
             type="button"
             disabled={disabled}
             onClick={() =>
-              set({ adjustments: { brightness: 100, contrast: 100, saturation: 100, grayscale: false, sepia: false } })
+              set({ adjustments: { brightness: 100, contrast: 100, saturation: 100, grayscale: false, sepia: false, temperature: 0, tint: 0, autoEnhance: false } })
             }
-            title="Volver los ajustes a brillo, contraste y saturación al 100 %, sin escala de grises ni sepia"
+            title="Volver los ajustes a brillo, contraste y saturación al 100 %, temperatura y tinte a 0, sin mejora automática, escala de grises ni sepia"
             className="text-xs font-semibold text-cyan-700 hover:underline"
           >
             Restablecer ajustes
@@ -680,7 +874,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         title="🖼️ Encajar en cuadrado"
         hint="Desactivado por defecto"
         configured={fitSquareConfigured}
-        onReset={() => set({ fitSquare: { enabled: false, size: 1080, background: "blur", color: "#ffffff" } })}
+        onReset={() => set({ fitSquare: { enabled: false, size: 1080, background: "blur", color: "#ffffff", mode: "completa", position: "centro" } })}
       >
         <label className="flex items-start gap-2 text-sm text-slate-700">
           <input
@@ -755,6 +949,74 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
                 )}
               </div>
             </div>
+            <div role="radiogroup" aria-label="Modo de encaje en el cuadrado">
+              <span className={labelCls}>Modo</span>
+              <label className="flex items-start gap-2 text-sm text-slate-700">
+                <input
+                  type="radio"
+                  name="fit-square-mode"
+                  disabled={disabled}
+                  checked={settings.fitSquare.mode === "completa"}
+                  onChange={() => set({ fitSquare: { ...settings.fitSquare, mode: "completa" } })}
+                  className="mt-0.5 accent-cyan-600"
+                />
+                <span>
+                  Completa (se ve entera, puede quedar pequeña)
+                </span>
+              </label>
+              <label className="mt-1 flex items-start gap-2 text-sm text-slate-700">
+                <input
+                  type="radio"
+                  name="fit-square-mode"
+                  disabled={disabled}
+                  checked={settings.fitSquare.mode === "llenar"}
+                  onChange={() => set({ fitSquare: { ...settings.fitSquare, mode: "llenar" } })}
+                  className="mt-0.5 accent-cyan-600"
+                />
+                <span>
+                  Llenar (ocupa todo el cuadrado, recorta bordes)
+                </span>
+              </label>
+            </div>
+            <div>
+              <span className={labelCls}>Posición en el lienzo</span>
+              <div className="grid w-36 grid-cols-3 gap-1" role="group" aria-label="Posición de la imagen en el cuadrado">
+                {(
+                  [
+                    ["sup-izq", "superior izquierda", "↖"],
+                    ["sup-centro", "superior centro", "↑"],
+                    ["sup-der", "superior derecha", "↗"],
+                    ["centro-izq", "centro izquierda", "←"],
+                    ["centro", "centro", "●"],
+                    ["centro-der", "centro derecha", "→"],
+                    ["inf-izq", "inferior izquierda", "↙"],
+                    ["inf-centro", "inferior centro", "↓"],
+                    ["inf-der", "inferior derecha", "↘"],
+                  ] as [FitSquarePosition, string, string][]
+                ).map(([value, title, glyph]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => set({ fitSquare: { ...settings.fitSquare, position: value } })}
+                    title={title}
+                    aria-label={`Posición: ${title}`}
+                    aria-pressed={settings.fitSquare.position === value}
+                    className={`flex h-9 items-center justify-center rounded-lg border text-base transition ${
+                      settings.fitSquare.position === value
+                        ? "border-cyan-600 bg-cyan-600 text-white"
+                        : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
+                    }`}
+                  >
+                    {glyph}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                Dónde queda la imagen dentro del cuadrado (solo importa si sobra espacio
+                o si el modo Llenar recorta bordes).
+              </p>
+            </div>
           </div>
         )}
       </Section>
@@ -764,7 +1026,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         hint="Desactivada por defecto"
         configured={watermarkConfigured}
         onReset={() =>
-          set({ watermark: { enabled: false, text: "", opacity: 0.6, size: 24, position: "inf-der" } })
+          set({ watermark: { enabled: false, mode: "texto", text: "", opacity: 0.6, size: 24, position: "inf-der", logoScale: 25 } })
         }
       >
         <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
@@ -775,24 +1037,120 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
             onChange={(e) => set({ watermark: { ...wm, enabled: e.target.checked } })}
             className="accent-cyan-600"
           />
-          Añadir marca de agua de texto
+          Añadir marca de agua
         </label>
         {wm.enabled && (
           <div className="mt-3 space-y-3">
-            <div>
-              <label className={labelCls} htmlFor="marca-texto">
+            <div role="radiogroup" aria-label="Tipo de marca de agua">
+              <span className={labelCls}>Tipo de marca</span>
+              <label className="flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="radio"
+                  name="watermark-mode"
+                  disabled={disabled}
+                  checked={wm.mode === "texto"}
+                  onChange={() => set({ watermark: { ...wm, mode: "texto" } })}
+                  className="accent-cyan-600"
+                />
                 Texto
               </label>
-              <input
-                id="marca-texto"
-                type="text"
-                disabled={disabled}
-                className={`${inputCls} w-full`}
-                placeholder="Ej. © NousLogic"
-                value={wm.text}
-                onChange={(e) => set({ watermark: { ...wm, text: e.target.value } })}
-              />
+              <label className="mt-1 flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="radio"
+                  name="watermark-mode"
+                  disabled={disabled}
+                  checked={wm.mode === "logo"}
+                  onChange={() => set({ watermark: { ...wm, mode: "logo" } })}
+                  className="accent-cyan-600"
+                />
+                Logo (imagen)
+              </label>
             </div>
+            {wm.mode === "texto" ? (
+              <div>
+                <label className={labelCls} htmlFor="marca-texto">
+                  Texto
+                </label>
+                <input
+                  id="marca-texto"
+                  type="text"
+                  disabled={disabled}
+                  className={`${inputCls} w-full`}
+                  placeholder="Ej. © NousLogic"
+                  value={wm.text}
+                  onChange={(e) => set({ watermark: { ...wm, text: e.target.value } })}
+                />
+              </div>
+            ) : (
+              <div>
+                <label className={labelCls} htmlFor="marca-logo">
+                  Logo
+                </label>
+                <input
+                  id="marca-logo"
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/*"
+                  disabled={disabled}
+                  className={`${inputCls} w-full`}
+                  onChange={(e) => {
+                    onWatermarkLogoChange?.(e.target.files?.[0] ?? null);
+                    // Permite volver a elegir el mismo archivo.
+                    e.target.value = "";
+                  }}
+                />
+                {watermarkLogo ? (
+                  <div className="mt-2 flex items-center gap-3">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={watermarkLogo.url}
+                      alt="Logo de la marca de agua"
+                      className="h-12 w-12 rounded-lg border border-slate-300 bg-white object-contain"
+                    />
+                    <span className="min-w-0 flex-1 truncate text-sm text-slate-700">
+                      {watermarkLogo.name}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => {
+                        onWatermarkLogoChange?.(null);
+                        if (logoInputRef.current) logoInputRef.current.value = "";
+                      }}
+                      title="Quitar el logo cargado"
+                      className="shrink-0 rounded-lg px-2 py-1 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      Quitar logo
+                    </button>
+                  </div>
+                ) : (
+                  <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                    ⚠️ Sube un logo para ver la marca de agua.
+                  </p>
+                )}
+                <div className="mt-3">
+                  <label className={labelCls}>
+                    Escala del logo: {wm.logoScale} %
+                  </label>
+                  <input
+                    type="range"
+                    min={5}
+                    max={80}
+                    step={1}
+                    disabled={disabled}
+                    className="w-full accent-cyan-600"
+                    value={wm.logoScale}
+                    onChange={(e) =>
+                      set({ watermark: { ...wm, logoScale: Number(e.target.value) } })
+                    }
+                    aria-label="Escala del logo como porcentaje del ancho de la imagen"
+                  />
+                  <p className="mt-1 text-xs text-slate-500">
+                    Tamaño del logo como % del ancho de la imagen.
+                  </p>
+                </div>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className={labelCls}>
@@ -811,21 +1169,23 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
                   }
                 />
               </div>
-              <div>
-                <label className={labelCls} htmlFor="marca-tamano">
-                  Tamaño (px)
-                </label>
-                <input
-                  id="marca-tamano"
-                  type="number"
-                  min={10}
-                  max={120}
-                  disabled={disabled}
-                  className={`${inputCls} w-full`}
-                  value={wm.size}
-                  onChange={(e) => set({ watermark: { ...wm, size: Number(e.target.value) || 24 } })}
-                />
-              </div>
+              {wm.mode === "texto" && (
+                <div>
+                  <label className={labelCls} htmlFor="marca-tamano">
+                    Tamaño (px)
+                  </label>
+                  <input
+                    id="marca-tamano"
+                    type="number"
+                    min={10}
+                    max={120}
+                    disabled={disabled}
+                    className={`${inputCls} w-full`}
+                    value={wm.size}
+                    onChange={(e) => set({ watermark: { ...wm, size: Number(e.target.value) || 24 } })}
+                  />
+                </div>
+              )}
             </div>
             <div>
               <label className={labelCls} htmlFor="marca-pos">
@@ -847,6 +1207,108 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
             </div>
           </div>
         )}
+      </Section>
+
+      {/* Metadatos: qué campos se marcan como quitados y se ocultan del
+          visor. La salida nunca lleva metadatos (el lienzo regenera los
+          píxeles); esto solo controla las insignias y el visor. */}
+      <Section
+        title="🏷️ Metadatos"
+        hint="La salida nunca lleva metadatos"
+        configured={metadataConfigured}
+        onReset={() =>
+          set({
+            metadata: {
+              mode: "todos",
+              fields: { gps: true, camera: true, date: true, other: true },
+              scope: "todas",
+            },
+          })
+        }
+      >
+        <p className="text-sm text-slate-700">
+          La salida nunca lleva metadatos: el lienzo regenera los píxeles sin copiar los
+          datos de la cámara. Aquí eliges qué campos se marcan como quitados y se ocultan
+          del visor por imagen.
+        </p>
+        <div className="mt-3 space-y-2" role="radiogroup" aria-label="Campos de metadatos a quitar">
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input
+              type="radio"
+              name="metadata-mode"
+              disabled={disabled}
+              checked={meta.mode === "todos"}
+              onChange={() => set({ metadata: { ...meta, mode: "todos" } })}
+              className="mt-0.5 accent-cyan-600"
+            />
+            <span>Quitar todos</span>
+          </label>
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input
+              type="radio"
+              name="metadata-mode"
+              disabled={disabled}
+              checked={meta.mode === "elegir"}
+              onChange={() => set({ metadata: { ...meta, mode: "elegir" } })}
+              className="mt-0.5 accent-cyan-600"
+            />
+            <span>Elegir campos</span>
+          </label>
+        </div>
+        {meta.mode === "elegir" && (
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
+            {(
+              [
+                ["gps", "GPS"],
+                ["camera", "Cámara"],
+                ["date", "Fecha y hora"],
+                ["other", "Otros"],
+              ] as ["gps" | "camera" | "date" | "other", string][]
+            ).map(([key, label]) => (
+              <label key={key} className="flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  disabled={disabled}
+                  checked={meta.fields[key]}
+                  onChange={(e) =>
+                    set({ metadata: { ...meta, fields: { ...meta.fields, [key]: e.target.checked } } })
+                  }
+                  className="accent-cyan-600"
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        )}
+        <div className="mt-3 space-y-2" role="radiogroup" aria-label="Alcance de la limpieza de metadatos">
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input
+              type="radio"
+              name="metadata-scope"
+              disabled={disabled}
+              checked={meta.scope === "todas"}
+              onChange={() => set({ metadata: { ...meta, scope: "todas" } })}
+              className="mt-0.5 accent-cyan-600"
+            />
+            <span>Todas las imágenes</span>
+          </label>
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input
+              type="radio"
+              name="metadata-scope"
+              disabled={disabled}
+              checked={meta.scope === "seleccionadas"}
+              onChange={() => set({ metadata: { ...meta, scope: "seleccionadas" } })}
+              className="mt-0.5 accent-cyan-600"
+            />
+            <span>
+              Solo seleccionadas ({scopeSelectedCount})
+              <span className="block text-xs text-slate-500">
+                Solo las imágenes marcadas en la lista entran en la limpieza.
+              </span>
+            </span>
+          </label>
+        </div>
       </Section>
 
       {/* Marco y bordes */}
@@ -1353,6 +1815,207 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         ) : (
           <p className="text-sm text-slate-500">
             Carga una imagen para pintar sobre lo que quieras quitar.
+          </p>
+        )}
+      </Section>
+
+      <Section
+        title="🌀 Desenfoque"
+        hint="Pinta la zona a difuminar"
+        configured={!!blur && (blur.hasMask || blur.brushSize !== 30 || blur.radius !== 15)}
+        onReset={() => {
+          // Por defecto: pincel 30 px, radio 15 px, modo Pintar, sin marca.
+          blur?.onClearMask();
+          blur?.onBrushSizeChange(30);
+          blur?.onRadiusChange(15);
+          blur?.onModeChange("add");
+        }}
+        onToggle={(open) => blur?.onActiveChange(open)}
+      >
+        {blur ? (
+          <>
+            <p className="text-sm text-slate-700">
+              Pinta la zona a difuminar sobre la vista previa; solo esa zona se desenfoca.
+            </p>
+            <div className="mt-3 flex gap-2" role="group" aria-label="Modo del pincel de desenfoque">
+              {(
+                [
+                  ["add", "🖌️ Pintar", "Pintar la zona a desenfocar"],
+                  ["erase", "🧽 Borrar marca", "Borrar parte de la marca pintada"],
+                ] as ["add" | "erase", string, string][]
+              ).map(([value, label, title]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => blur.onModeChange(value)}
+                  disabled={disabled}
+                  title={title}
+                  aria-pressed={blur.mode === value}
+                  className={`min-w-0 flex-1 rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-50 ${
+                    blur.mode === value
+                      ? "bg-cyan-600 text-white"
+                      : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="mt-3">
+              <label className={labelCls}>
+                Tamaño del pincel: {blur.brushSize} px
+              </label>
+              <input
+                type="range"
+                min={5}
+                max={100}
+                step={1}
+                disabled={disabled}
+                className="w-full accent-cyan-600"
+                value={blur.brushSize}
+                onChange={(e) => blur.onBrushSizeChange(Number(e.target.value))}
+                aria-label="Tamaño del pincel de desenfoque"
+              />
+            </div>
+            <div className="mt-3">
+              <label className={labelCls}>
+                Radio de desenfoque: {blur.radius} px
+              </label>
+              <input
+                type="range"
+                min={5}
+                max={50}
+                step={1}
+                disabled={disabled}
+                className="w-full accent-cyan-600"
+                value={blur.radius}
+                onChange={(e) => blur.onRadiusChange(Number(e.target.value))}
+                aria-label="Radio de desenfoque"
+              />
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={blur.onApply}
+                title="Aplicar el desenfoque a la zona pintada"
+                disabled={disabled || blur.busy || !blur.hasMask}
+                className="rounded-xl bg-cyan-600 px-4 py-2.5 text-sm font-bold text-white shadow hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {blur.busy ? "Desenfocando…" : "🌀 Aplicar desenfoque"}
+              </button>
+              <button
+                type="button"
+                onClick={blur.onClearMask}
+                title="Borrar toda la marca pintada"
+                disabled={disabled || blur.busy || !blur.hasMask}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Limpiar máscara
+              </button>
+            </div>
+          </>
+        ) : (
+          <p className="text-sm text-slate-500">
+            Carga una imagen para pintar la zona a desenfocar.
+          </p>
+        )}
+      </Section>
+
+      <Section
+        title="🔍 Super-resolución IA (experimental)"
+        hint="Amplía la imagen con IA"
+        configured={!!superres && superres.scale !== 2}
+        onReset={() => superres?.onScaleChange(2)}
+      >
+        {superres ? (
+          <>
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+              ⚠️ Experimental y lenta: descarga el modelo (~34 MB) solo la primera vez; la
+              imagen no debe pasar de 1024 px de lado.
+            </p>
+            <div className="mt-3 flex gap-2" role="radiogroup" aria-label="Escala de super-resolución">
+              {(
+                [
+                  [2, "×2", "Ampliar al doble"],
+                  [4, "×4", "Ampliar cuatro veces"],
+                ] as [2 | 4, string, string][]
+              ).map(([value, label, title]) => (
+                <button
+                  key={value}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => superres.onScaleChange(value)}
+                  title={title}
+                  aria-pressed={superres.scale === value}
+                  className={optionBtnCls(superres.scale === value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              ×2 es la salida ×4 reducida a la mitad.
+            </p>
+            {superres.status.state === "downloading" ? (
+              <div className="mt-3 rounded-xl bg-cyan-50 px-4 py-3 text-sm font-medium text-cyan-800" role="status">
+                <p className="flex items-center gap-2 font-bold">
+                  <Spinner />
+                  Descargando el modelo de super-resolución… {superres.status.progress} %
+                </p>
+                <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-cyan-100">
+                  <div
+                    className="h-full rounded-full bg-cyan-600 transition-all"
+                    style={{ width: `${superres.status.progress}%` }}
+                  />
+                </div>
+                <p className="mt-2 text-xs font-normal">
+                  Solo pasa la primera vez; el modelo queda guardado en tu navegador. Las
+                  imágenes nunca salen de tu dispositivo.
+                </p>
+              </div>
+            ) : superres.status.state === "ready" ? (
+              <p className="mt-3 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status">
+                ✅ Modelo listo: pulsa «Aplicar super-resolución».
+              </p>
+            ) : superres.status.state === "error" ? (
+              <div className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800" role="alert">
+                <p>
+                  ⚠️ {superres.status.error ?? "No se pudo preparar el modelo de super-resolución."}
+                </p>
+                {superres.onRetry && (
+                  <button
+                    type="button"
+                    onClick={superres.onRetry}
+                    title="Reintentar la descarga del modelo de super-resolución"
+                    className="mt-2 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700"
+                  >
+                    ↻ Reintentar
+                  </button>
+                )}
+              </div>
+            ) : (
+              <p className="mt-3 rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-700" role="status">
+                Motor no cargado todavía.
+              </p>
+            )}
+            {!superres.available && superres.unavailableReason && (
+              <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                ⚠️ {superres.unavailableReason}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={superres.onApply}
+              title="Ampliar la imagen con super-resolución IA"
+              disabled={disabled || superres.busy || !superres.available}
+              className="mt-3 rounded-xl bg-cyan-600 px-4 py-2.5 text-sm font-bold text-white shadow hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {superres.busy ? "Ampliando…" : "🔍 Aplicar super-resolución"}
+            </button>
+          </>
+        ) : (
+          <p className="text-sm text-slate-500">
+            Carga una imagen para usar la super-resolución IA.
           </p>
         )}
       </Section>

@@ -50,12 +50,26 @@ interface Props {
   /** Recorte libre: la zona dibujada sobre la imagen original (coords
       normalizadas 0..1) o null para quitar el recorte de esta imagen. */
   onFreeCropChange?: (rect: { x: number; y: number; w: number; h: number } | null) => void;
+  /** Logo de la marca de agua (lienzo listo) para la vista previa. */
+  watermarkLogo?: HTMLCanvasElement | HTMLImageElement | null;
+  /** Pincel de desenfoque: pintar la máscara sobre la imagen original
+      (velo AZUL, distinto del rojo del borrado). */
+  blurActive?: boolean;
+  /** Máscara actual de desenfoque de la imagen seleccionada. */
+  blurMask?: HTMLCanvasElement | null;
+  /** Sube al limpiar la máscara o al cambiar de imagen: repinta el velo. */
+  blurMaskVersion?: number;
+  /** Tamaño del pincel de desenfoque en píxeles de pantalla. */
+  blurBrushSize?: number;
+  blurMode?: "add" | "erase";
+  /** Avisa cuando la máscara de desenfoque pasa a tener trazos. */
+  onBlurMaskChange?: (hasMask: boolean) => void;
 }
 
 /** Retraso para regenerar la preview al cambiar la configuración. */
 const PREVIEW_DEBOUNCE_MS = 300;
 
-export default function PreviewPanel({ items, selectedId, onSelect, settings, processing, fill, bare, modelStatus, eraseActive, eraseMask, eraseMaskVersion, eraseBrushSize, eraseMode, onMaskChange, onFreeCropChange }: Props) {
+export default function PreviewPanel({ items, selectedId, onSelect, settings, processing, fill, bare, modelStatus, eraseActive, eraseMask, eraseMaskVersion, eraseBrushSize, eraseMode, onMaskChange, onFreeCropChange, watermarkLogo, blurActive, blurMask, blurMaskVersion, blurBrushSize, blurMode, onBlurMaskChange }: Props) {
   const selected = items.find((i) => i.id === selectedId) ?? items[0] ?? null;
   const [mode, setMode] = useState<ViewMode>("slider");
   const [pos, setPos] = useState(50);
@@ -78,8 +92,66 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
   // Al pintar se trabaja sobre la imagen original: forzar el modo Antes
   // y no dejar cambiar de vista mientras el pincel está activo.
   useEffect(() => {
-    if (eraseActive) setMode("antes");
-  }, [eraseActive]);
+    if (eraseActive || blurActive) setMode("antes");
+  }, [eraseActive, blurActive]);
+
+  // --- Editor de máscara de desenfoque (velo AZUL, espeja el borrado) ---
+  const blurOverlayRef = useRef<HTMLCanvasElement | null>(null);
+  const blurPaintingRef = useRef(false);
+  const blurLastPointRef = useRef<{ x: number; y: number } | null>(null);
+  const blurNotifiedRef = useRef(false);
+
+  // Repintar el velo azul de la máscara de desenfoque sobre la imagen.
+  const drawBlurOverlay = () => {
+    const overlay = blurOverlayRef.current;
+    if (!overlay || !overlayRect || !blurMask) return;
+    const ctx = overlay.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, overlay.width, overlay.height);
+    ctx.drawImage(blurMask, 0, 0, overlay.width, overlay.height);
+    ctx.globalCompositeOperation = "source-in";
+    ctx.fillStyle = "rgba(37, 99, 235, 0.55)";
+    ctx.fillRect(0, 0, overlay.width, overlay.height);
+    ctx.globalCompositeOperation = "source-over";
+  };
+  useEffect(() => {
+    blurNotifiedRef.current = false;
+    drawBlurOverlay();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blurActive, blurMask, blurMaskVersion, overlayRect]);
+
+  const paintBlurStroke = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const mask = blurMask;
+    const overlay = blurOverlayRef.current;
+    if (!mask || !overlay || !overlayRect || overlayRect.w <= 0) return;
+    const ctx = mask.getContext("2d");
+    if (!ctx) return;
+    const rect = overlay.getBoundingClientRect();
+    const dx = e.clientX - rect.left;
+    const dy = e.clientY - rect.top;
+    const mx = (dx / rect.width) * mask.width;
+    const my = (dy / rect.height) * mask.height;
+    const brush = Math.max(
+      1,
+      (blurBrushSize ?? 30) * (mask.width / rect.width),
+    );
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = blurMode === "erase" ? "#000000" : "#ffffff";
+    ctx.lineWidth = brush;
+    const last = blurLastPointRef.current;
+    ctx.beginPath();
+    if (last) ctx.moveTo(last.x, last.y);
+    else ctx.moveTo(mx, my);
+    ctx.lineTo(mx, my);
+    ctx.stroke();
+    blurLastPointRef.current = { x: mx, y: my };
+    drawBlurOverlay();
+    if (!blurNotifiedRef.current) {
+      blurNotifiedRef.current = true;
+      onBlurMaskChange?.(true);
+    }
+  };
 
   // --- Recorte libre: arrastrar un rectángulo sobre la imagen original ---
   const [cropActive, setCropActive] = useState(false);
@@ -253,7 +325,7 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
     setError(null);
     const timer = setTimeout(() => {
       const generation = ++generationRef.current;
-      generatePreview(selected, settings)
+      generatePreview(selected, settings, watermarkLogo ? { watermarkLogo } : undefined)
         .then((res) => {
           if (generation !== generationRef.current) {
             // Generación obsoleta (la configuración cambió otra vez):
@@ -285,8 +357,10 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
     // (antes, la primera generación fallaba y nada la volvía a lanzar).
     // editedVersion sube en cada Quitar/Deshacer/Restablecer de
     // «Quitar elementos»: la fuente editada cambia y hay que regenerar.
+    // watermarkLogo cambia al subir o quitar el logo: la marca de agua
+    // de la preview debe regenerarse con (o sin) él.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id, selected?.file.name, selected?.editedVersion, settings, processing, modelStatus?.state]);
+  }, [selected?.id, selected?.file.name, selected?.editedVersion, settings, processing, modelStatus?.state, watermarkLogo]);
 
   if (items.length === 0 || !selected) return null;
 
@@ -371,8 +445,8 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
                 key={value}
                 type="button"
                 onClick={() => setMode(value)}
-                disabled={eraseActive || cropActive}
-                title={eraseActive || cropActive ? "Mientras editas sobre la imagen original se muestra solo esa vista" : title}
+                disabled={eraseActive || cropActive || blurActive}
+                title={eraseActive || cropActive || blurActive ? "Mientras editas sobre la imagen original se muestra solo esa vista" : title}
                 aria-pressed={mode === value}
                 className={`rounded-lg px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
                   mode === value
@@ -386,7 +460,7 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
             <button
               type="button"
               onClick={() => setCropActive((v) => !v)}
-              disabled={eraseActive || processing}
+              disabled={eraseActive || processing || blurActive}
               title="Arrastra sobre la imagen original para recortar justo esa zona (por imagen)"
               aria-pressed={cropActive}
               className={`rounded-lg px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
@@ -402,6 +476,12 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
             <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-800" role="status">
               🖌️ Pinta sobre la imagen original lo que quieras quitar. El pincel marca
               en rojo la zona a borrar; después pulsa «Quitar» en Ajustes.
+            </p>
+          )}
+          {blurActive && (
+            <p className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-sm font-medium text-blue-800" role="status">
+              🌀 Pinta sobre la imagen original la zona a desenfocar. El pincel marca
+              en azul la zona a difuminar; después pulsa «Aplicar desenfoque» en Ajustes.
             </p>
           )}
           {cropActive && (
@@ -542,6 +622,45 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
                 onPointerCancel={() => {
                   paintingRef.current = false;
                   lastPointRef.current = null;
+                }}
+              />
+            )}
+            {/* Velo del pincel de desenfoque: cubre justo la imagen
+                visible y captura el puntero (velo AZUL, distinto del rojo
+                del borrado; solo un pincel activo a la vez). */}
+            {blurActive && overlayRect && overlayRect.w > 0 && overlayRect.h > 0 && (
+              <canvas
+                ref={blurOverlayRef}
+                width={Math.max(1, Math.round(overlayRect.w))}
+                height={Math.max(1, Math.round(overlayRect.h))}
+                className="absolute z-20 cursor-crosshair touch-none"
+                style={{
+                  left: overlayRect.x,
+                  top: overlayRect.y,
+                  width: overlayRect.w,
+                  height: overlayRect.h,
+                }}
+                aria-label="Pinta sobre la imagen la zona a desenfocar"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
+                  blurPaintingRef.current = true;
+                  blurLastPointRef.current = null;
+                  paintBlurStroke(e);
+                }}
+                onPointerMove={(e) => {
+                  if (!blurPaintingRef.current) return;
+                  e.stopPropagation();
+                  paintBlurStroke(e);
+                }}
+                onPointerUp={(e) => {
+                  e.stopPropagation();
+                  blurPaintingRef.current = false;
+                  blurLastPointRef.current = null;
+                }}
+                onPointerCancel={() => {
+                  blurPaintingRef.current = false;
+                  blurLastPointRef.current = null;
                 }}
               />
             )}

@@ -70,28 +70,31 @@ const FORMATS: { value: OutputFormat; label: string; note: string }[] = [
   { value: "ico", label: "ICO (icono / favicon)", note: "Icono para webs: 16, 32 y 48 px en un solo archivo .ico." },
 ];
 
-const FILTERS: { value: FilterPreset; label: string }[] = [
-  { value: "none", label: "Ninguno" },
-  { value: "vintage", label: "Vintage" },
-  { value: "frio", label: "Frío" },
-  { value: "calido", label: "Cálido" },
-  { value: "byn", label: "Blanco y negro" },
+const FILTERS: { value: FilterPreset; label: string; short: string }[] = [
+  { value: "none", label: "Ninguno", short: "Ninguno" },
+  { value: "vintage", label: "Vintage", short: "Vintage" },
+  { value: "frio", label: "Frío", short: "Frío" },
+  { value: "calido", label: "Cálido", short: "Cálido" },
+  { value: "byn", label: "Blanco y negro", short: "B/N" },
 ];
 
-const CROPS: { value: CropRatio; label: string }[] = [
-  { value: "original", label: "Original (sin recortar)" },
-  { value: "1:1", label: "1:1 (cuadrado)" },
-  { value: "4:5", label: "4:5 (retrato)" },
-  { value: "16:9", label: "16:9 (panorámico)" },
-  { value: "3:2", label: "3:2 (foto)" },
+const CROPS: { value: CropRatio; label: string; short: string }[] = [
+  { value: "original", label: "Original (sin recortar)", short: "Sin" },
+  { value: "1:1", label: "1:1 (cuadrado)", short: "1:1" },
+  { value: "4:5", label: "4:5 (retrato)", short: "4:5" },
+  { value: "16:9", label: "16:9 (panorámico)", short: "16:9" },
+  { value: "3:2", label: "3:2 (foto)", short: "3:2" },
 ];
 
 const inputCls =
   "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-cyan-500 focus:outline-none disabled:opacity-60";
-/** Botón de opción en una sola fila (v1.7.4): ocupa su parte del ancho del
-    contenedor y el texto se parte dentro del botón, nunca se sale. */
+/** Botón de opción en una sola fila (v1.7.4–v1.7.5): ocupa su parte del
+    ancho del contenedor. En v1.7.5 el texto baja a 11 px y las etiquetas
+    se acortan (con el texto completo en el title): con text-xs las
+    palabras se partían a mitad («Ori/gin/al», «Nin/gun/o») en el panel
+    de 340 px. */
 const optionBtnCls = (active: boolean) =>
-  `min-w-0 flex-1 rounded-lg border px-1 py-2 text-xs leading-tight break-words transition ${
+  `min-w-0 flex-1 rounded-lg border px-1 py-2 text-[11px] leading-tight break-words transition ${
     active
       ? "border-cyan-600 bg-cyan-600 text-white"
       : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
@@ -322,11 +325,11 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         <div className="flex gap-2">
           {(
             [
-              { kind: "original", label: "Original" },
-              { kind: "width", width: 1920, label: "1920 px de ancho" },
-              { kind: "width", width: 1280, label: "1280 px de ancho" },
-              { kind: "width", width: 800, label: "800 px de ancho" },
-              { kind: "width", width: 512, label: "512 px de ancho" },
+              { kind: "original", label: "Original", short: "Original" },
+              { kind: "width", width: 1920, label: "1920 px de ancho", short: "1920" },
+              { kind: "width", width: 1280, label: "1280 px de ancho", short: "1280" },
+              { kind: "width", width: 800, label: "800 px de ancho", short: "800" },
+              { kind: "width", width: 512, label: "512 px de ancho", short: "512" },
             ] as const
           ).map((opt) => {
             const active =
@@ -348,24 +351,27 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
                 }
                 className={optionBtnCls(active)}
               >
-                {opt.label.replace(" px de ancho", " px")}
+                {opt.short}
               </button>
             );
           })}
-          <select
-            disabled={disabled}
-            className={`${selectCls} min-w-0 flex-1`}
-            value={resize.kind === "percent" ? String(resize.percent) : ""}
-            onChange={(e) =>
-              e.target.value && set({ resize: { kind: "percent", percent: Number(e.target.value) } })
-            }
-          >
-            <option value="">Porcentaje…</option>
-            <option value="75">75 % del tamaño</option>
-            <option value="50">50 % del tamaño</option>
-            <option value="25">25 % del tamaño</option>
-          </select>
         </div>
+        {/* El desplegable de porcentaje va debajo de la fila, a todo lo
+            ancho: dentro de la fila quedaba recortado («Po» + flecha). */}
+        <select
+          disabled={disabled}
+          title="Reducir a un porcentaje del tamaño original"
+          className={`${selectCls} mt-2 w-full`}
+          value={resize.kind === "percent" ? String(resize.percent) : ""}
+          onChange={(e) =>
+            e.target.value && set({ resize: { kind: "percent", percent: Number(e.target.value) } })
+          }
+        >
+          <option value="">Porcentaje…</option>
+          <option value="75">75 % del tamaño</option>
+          <option value="50">50 % del tamaño</option>
+          <option value="25">25 % del tamaño</option>
+        </select>
 
         <div className="mt-3 grid grid-cols-2 gap-3">
           <div>
@@ -430,7 +436,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         <div className="flex gap-2">
           {(
             [
-              { value: "ninguna", label: "Sin compresión", detail: "Calidad 100 %" },
+              { value: "ninguna", label: "Ninguna", detail: "Calidad 100 %", fullLabel: "Sin compresión" },
               { value: "basica", label: "Básica", detail: "Calidad 92 %" },
               { value: "media", label: "Media", detail: "Calidad 75 %" },
               { value: "alta", label: "Alta", detail: "Calidad 50 %" },
@@ -441,7 +447,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               type="button"
               disabled={disabled}
               onClick={() => set({ compression: opt.value })}
-              title={`${opt.label} · ${opt.detail}`}
+              title={`${"fullLabel" in opt ? opt.fullLabel : opt.label} · ${opt.detail}`}
               className={optionBtnCls(settings.compression === opt.value)}
             >
               <span className="block font-semibold">{opt.label}</span>
@@ -633,7 +639,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               title={f.label}
               className={optionBtnCls(settings.filter === f.value)}
             >
-              {f.label}
+              {f.short}
             </button>
           ))}
         </div>
@@ -655,7 +661,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               title={c.label}
               className={optionBtnCls(settings.crop === c.value)}
             >
-              {c.label}
+              {c.short}
             </button>
           ))}
         </div>
@@ -1108,12 +1114,12 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
         }}
         onToggle={(open) => {
           erase?.onActiveChange(open);
-          // Al abrir el colapsable, OpenCV se precarga en segundo plano:
-          // así, al pulsar «Quitar» ya está listo. LaMa IA no se
-          // precarga: pesa ~37 MB y solo se descarga al elegirla.
-          if (open && erase && erase.status.opencv.state === "idle") {
-            void ensureOpenCV().catch(() => {});
-          }
+          // v1.7.5: al abrir NO se precarga OpenCV. Su arranque (~10 MB +
+          // inicialización WASM en el hilo principal) congelaba la página
+          // al abrir la sección — en el navegador de pruebas la pestaña
+          // quedó sin responder más de 10 minutos. El motor se carga solo
+          // al pulsar «Quitar lo pintado» (o con «Cargar motor ahora»),
+          // con el indicador de carga ya visible antes del bloqueo.
         }}
       >
         {erase ? (
@@ -1136,7 +1142,8 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
                   className="mt-0.5 accent-cyan-600"
                 />
                 <span>
-                  OpenCV — siempre disponible, instantáneo ({OPENCV_SIZE_LABEL})
+                  OpenCV — siempre disponible ({OPENCV_SIZE_LABEL}, se descarga la
+                  primera vez)
                   <span className="block text-xs text-slate-500">
                     Rellena desde los píxeles vecinos. Perfecto para objetos pequeños y
                     fondos simples.
@@ -1265,6 +1272,31 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
                       className="mt-2 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700"
                     >
                       ↻ Reintentar
+                    </button>
+                  </div>
+                );
+              }
+              if (st.state === "idle") {
+                return (
+                  <div className="mt-3 rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-700" role="status">
+                    <p>
+                      Motor no cargado todavía: se descarga al pulsar «Quitar lo pintado» (
+                      {erase.engine === "lama" ? LAMA_MODEL_SIZE_LABEL : OPENCV_SIZE_LABEL},
+                      solo la primera vez).
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (erase.engine === "lama") {
+                          void ensureLama().catch(() => {});
+                        } else {
+                          void ensureOpenCV().catch(() => {});
+                        }
+                      }}
+                      title="Descargar ahora el motor de borrado elegido"
+                      className="mt-2 rounded-lg bg-slate-700 px-3 py-1.5 text-sm font-bold text-white hover:bg-slate-800"
+                    >
+                      Cargar motor ahora
                     </button>
                   </div>
                 );

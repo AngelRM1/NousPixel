@@ -82,6 +82,13 @@ type OrtSession = import("onnxruntime-web").InferenceSession;
 let sessionPromise: Promise<OrtSession> | null = null;
 let session: OrtSession | null = null;
 let ortModule: OrtModule | null = null;
+/** Controlador de la descarga en curso (v1.8.2): para cancelarla al
+    desactivar «Quitar fondo» sin dejar un fetch colgado. */
+let downloadController: AbortController | null = null;
+/** Generación de la descarga vigente: cada cancelación o reinicio la
+    sube, para que el executor de una descarga ya cancelada no pise el
+    estado de la descarga nueva. */
+let modelGeneration = 0;
 let status: ModelStatus = { state: "idle", progress: 0 };
 const listeners = new Set<(status: ModelStatus) => void>();
 
@@ -101,8 +108,39 @@ export function subscribeModelStatus(cb: (status: ModelStatus) => void): () => v
   return () => listeners.delete(cb);
 }
 
-/** Limpia el error guardado para poder reintentar la descarga. */
+/** Limpia el error guardado para poder reintentar la descarga. Si hay
+    una descarga en curso, también la para (sin dejar un fetch colgado). */
 export function resetBackgroundModel(): void {
+  if (downloadController) {
+    downloadController.abort();
+    downloadController = null;
+  }
+  modelGeneration++;
+  sessionPromise = null;
+  session = null;
+  setStatus({ state: "idle", progress: 0 });
+}
+
+/**
+ * Cancela la descarga del modelo en curso (v1.8.2): al desactivar
+ * «Quitar fondo» mientras se descarga, se aborta el fetch, se suelta
+ * la promesa pendiente y el estado vuelve a idle sin error, para que
+ * volver a activar reinicie la descarga limpiamente. No guarda nada a
+ * medias en caché (la caché solo se escribe con la descarga completa)
+ * ni deja un sessionPromise colgado. Si el modelo ya está listo no hace
+ * nada: la sesión en caché se conserva para la próxima vez.
+ */
+export function cancelModelDownload(): void {
+  if (status.state !== "downloading") return;
+  if (downloadController) {
+    downloadController.abort();
+    downloadController = null;
+  }
+  // Invalidar la generación: el catch del executor cancelado ya no
+  // podrá tocar el estado. Soltar la referencia aquí mismo (antes de
+  // que el catch se entere del aborto): así un reintento inmediato
+  // arranca una descarga nueva en vez de devolver la promesa condenada.
+  modelGeneration++;
   sessionPromise = null;
   session = null;
   setStatus({ state: "idle", progress: 0 });
@@ -112,8 +150,9 @@ export function resetBackgroundModel(): void {
 export async function downloadWithProgress(
   url: string,
   onProgress: (loaded: number, total: number | null) => void,
+  signal?: AbortSignal,
 ): Promise<ArrayBuffer> {
-  const res = await fetch(url, { redirect: "follow" });
+  const res = await fetch(url, { redirect: "follow", signal });
   if (!res.ok) {
     throw new Error(`El modelo no se pudo descargar (HTTP ${res.status}).`);
   }
@@ -146,7 +185,10 @@ export async function downloadWithProgress(
   return bytes.buffer;
 }
 
-async function loadModelBytes(onProgress: (p: number) => void): Promise<ArrayBuffer> {
+async function loadModelBytes(
+  onProgress: (p: number) => void,
+  signal?: AbortSignal,
+): Promise<ArrayBuffer> {
   // 1) Caché del navegador: la primera descarga (~44 MB) queda guardada
   // y las siguientes veces no se vuelve a bajar.
   try {
@@ -174,7 +216,7 @@ async function loadModelBytes(onProgress: (p: number) => void): Promise<ArrayBuf
       const bytes = await downloadWithProgress(url, (loaded, total) => {
         const expected = total ?? MODEL_SIZE_BYTES;
         onProgress(Math.min(100, Math.round((loaded / expected) * 100)));
-      });
+      }, signal);
       if (bytes.byteLength < 1_000_000) {
         throw new Error("El modelo descargado está incompleto (menos de 1 MB).");
       }
@@ -190,6 +232,9 @@ async function loadModelBytes(onProgress: (p: number) => void): Promise<ArrayBuf
       onProgress(100);
       return bytes;
     } catch (err) {
+      // Cancelación (v1.8.2): no probar la URL de reserva con una señal
+      // ya abortada; propagar el aborto tal cual.
+      if (signal?.aborted) throw err;
       lastError = err instanceof Error ? err : new Error("No se pudo descargar el modelo.");
     }
   }
@@ -207,13 +252,16 @@ export function ensureModel(
 ): Promise<OrtSession> {
   if (session) return Promise.resolve(session);
   if (!sessionPromise) {
+    const controller = new AbortController();
+    downloadController = controller;
+    const generation = ++modelGeneration;
     setStatus({ state: "downloading", progress: 0 });
     sessionPromise = (async () => {
       try {
         const bytes = await loadModelBytes((p) => {
           setStatus({ state: "downloading", progress: p });
           onProgress?.(p);
-        });
+        }, controller.signal);
         // Entry point solo-WASM (sin WebGPU/WebGL): el loader carga el
         // wasm emitido por Next.js desde el mismo origen.
         // El subpath no trae tipos propios: se tipa como el módulo raíz.
@@ -227,16 +275,45 @@ export function ensureModel(
         const created = await ort.InferenceSession.create(bytes, {
           executionProviders: ["wasm"],
         });
-        ortModule = ort;
-        session = created;
-        setStatus({ state: "ready", progress: 100 });
+        // Solo publicar la sesión si esta descarga sigue vigente: si se
+        // canceló mientras se creaba la sesión, no pisar el estado idle.
+        if (generation === modelGeneration) {
+          ortModule = ort;
+          session = created;
+          if (downloadController === controller) downloadController = null;
+          setStatus({ state: "ready", progress: 100 });
+        }
         return created;
       } catch (err) {
+        const aborted =
+          (err instanceof DOMException && err.name === "AbortError") ||
+          controller.signal.aborted;
+        // Solo tocar el estado si esta descarga sigue siendo la vigente
+        // (si se canceló y ya empezó otra, no pisar su estado).
+        if (generation === modelGeneration) {
+          sessionPromise = null;
+          session = null;
+          if (downloadController === controller) downloadController = null;
+          if (aborted) {
+            // Cancelación pedida por el usuario (v1.8.2): idle sin error.
+            setStatus({ state: "idle", progress: 0 });
+          } else {
+            const message =
+              err instanceof Error
+                ? err.message
+                : "No se pudo preparar el modelo de quitar fondo.";
+            setStatus({ state: "error", progress: 0, error: message });
+          }
+        }
+        if (aborted) {
+          // Mensaje legible si el aborto llega a una operación en curso
+          // (p. ej. un lote que esperaba el modelo): el toggle se apagó.
+          throw new Error("La descarga del modelo se canceló.");
+        }
         const message =
           err instanceof Error
             ? err.message
             : "No se pudo preparar el modelo de quitar fondo.";
-        setStatus({ state: "error", progress: 0, error: message });
         throw new Error(
           `No se pudo descargar o preparar el modelo de quitar fondo (${MODEL_NAME}, ${MODEL_SIZE_LABEL}). Revisa tu conexión e inténtalo de nuevo. Detalle: ${message}`,
         );

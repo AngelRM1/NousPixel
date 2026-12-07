@@ -70,6 +70,7 @@ export default function Donations({ compact }: { compact?: boolean }) {
               <button
                 type="button"
                 onClick={() => void copyLink(link.id, link.url)}
+                title="Copiar enlace"
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 {copiedId === link.id ? "✓ Copiado" : "Copiar enlace"}

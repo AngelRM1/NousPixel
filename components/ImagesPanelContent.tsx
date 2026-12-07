@@ -25,6 +25,10 @@ interface Props {
   modelStatus: ModelStatus;
   onAddFiles: (files: File[]) => void;
   onRemoveItem: (id: string) => void;
+  /** Id de la imagen que muestra la vista previa (la lista la selecciona). */
+  selectedId?: string | null;
+  /** Al pulsar una imagen de la lista, se ve en la vista previa. */
+  onSelectImage?: (id: string) => void;
   /** Mover una imagen arrastrando (el orden manda en renombrado y ZIP). */
   onReorder: (fromId: string, toId: string) => void;
   /** Pegar una imagen desde el portapapeles (Ctrl+V). */
@@ -68,6 +72,8 @@ export default function ImagesPanelContent({
   modelStatus,
   onAddFiles,
   onRemoveItem,
+  selectedId,
+  onSelectImage,
   onReorder,
   onPaste,
   onStart,
@@ -91,6 +97,7 @@ export default function ImagesPanelContent({
               onClick={onHide}
               className="rounded-lg px-2 py-1 text-sm font-bold text-slate-500 hover:bg-slate-100"
               aria-label="Ocultar panel de imágenes"
+              title="Ocultar panel de imágenes"
             >
               ‹ Ocultar
             </button>
@@ -114,7 +121,7 @@ export default function ImagesPanelContent({
 
         {items.length > 0 && (
           <>
-            <ImageList items={items} onRemove={onRemoveItem} disabled={processing} onReorder={onReorder} />
+            <ImageList items={items} onRemove={onRemoveItem} disabled={processing} onReorder={onReorder} selectedId={selectedId} onSelect={onSelectImage} />
 
             {processing && progress.total > 0 && (
               <div className="mt-4 rounded-2xl border border-cyan-200 bg-cyan-50 p-4">
@@ -137,6 +144,7 @@ export default function ImagesPanelContent({
                   <button
                     type="button"
                     onClick={onCancel}
+                    title="Cancelar el procesado; lo ya procesado se conserva"
                     className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700"
                   >
                     ✕ Cancelar
@@ -247,7 +255,7 @@ export default function ImagesPanelContent({
           title={
             batchSummary.blocked
               ? "Límite excedido: quita imágenes o usa «Procesar solo las primeras que caben»"
-              : undefined
+              : "Procesar las imágenes con los ajustes actuales"
           }
           className="w-full rounded-xl bg-cyan-600 px-6 py-3 text-base font-bold text-white shadow hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
@@ -266,6 +274,7 @@ export default function ImagesPanelContent({
             <button
               type="button"
               onClick={onResetResults}
+              title="Volver a poner las imágenes en pendiente para procesarlas con los ajustes actuales"
               className="mt-2 w-full rounded-xl border-2 border-cyan-600 bg-white px-6 py-2.5 text-sm font-bold text-cyan-700 shadow-sm hover:bg-cyan-50"
             >
               ↻ Volver a procesar con los ajustes actuales
@@ -284,6 +293,7 @@ export default function ImagesPanelContent({
             type="button"
             onClick={onDownload}
             disabled={processing || readyCount === 0}
+            title="Descargar las imágenes procesadas (una directa, varias en ZIP)"
             className="w-full rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-bold text-white shadow hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             ⬇ Descargar {items.length > 1 ? "ZIP" : "imagen"}
@@ -303,6 +313,7 @@ export default function ImagesPanelContent({
             type="button"
             onClick={onClear}
             disabled={processing}
+            title="Quitar todas las imágenes y empezar de cero"
             className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             Limpiar
@@ -316,6 +327,7 @@ export default function ImagesPanelContent({
           <button
             type="button"
             onClick={onShowDonations}
+            title="Apoyar NousPixel con una donación voluntaria"
             className="text-sm font-bold text-amber-600 hover:underline"
           >
             💛 Apoyar NousPixel

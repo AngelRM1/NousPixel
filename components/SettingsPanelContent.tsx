@@ -64,6 +64,7 @@ export default function SettingsPanelContent({
               onClick={onHide}
               className="rounded-lg px-2 py-1 text-sm font-bold text-slate-500 hover:bg-slate-100"
               aria-label="Ocultar panel de ajustes"
+              title="Ocultar panel de ajustes"
             >
               Ocultar ›
             </button>

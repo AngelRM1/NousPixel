@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Spinner from "@/components/Spinner";
 import { maskHasStrokes } from "@/lib/objectRemoval";
-import { generatePreview, PREVIEW_MAX_SIDE, type PreviewResult } from "@/lib/preview";
+import { generatePreview, type PreviewResult } from "@/lib/preview";
 import { formatBytes, savedPercent, type EditorSettings, type ImageItem } from "@/lib/types";
 import type { ModelStatus } from "@/lib/backgroundRemoval";
 
@@ -35,8 +35,6 @@ interface Props {
       tocar ningún ajuste. Solo se observa el estado (idle/downloading/
       ready/error), no el porcentaje, para no regenerar a cada avance. */
   modelStatus?: ModelStatus;
-  /** Eliminar una imagen de la lista (botón × en cada miniatura). */
-  onRemove?: (id: string) => void;
   /** Quitar elementos: pintar la máscara sobre la imagen original. */
   eraseActive?: boolean;
   /** Máscara actual de la imagen seleccionada (negro = conservar,
@@ -57,7 +55,7 @@ interface Props {
 /** Retraso para regenerar la preview al cambiar la configuración. */
 const PREVIEW_DEBOUNCE_MS = 300;
 
-export default function PreviewPanel({ items, selectedId, onSelect, settings, processing, fill, bare, modelStatus, onRemove, eraseActive, eraseMask, eraseMaskVersion, eraseBrushSize, eraseMode, onMaskChange, onFreeCropChange }: Props) {
+export default function PreviewPanel({ items, selectedId, onSelect, settings, processing, fill, bare, modelStatus, eraseActive, eraseMask, eraseMaskVersion, eraseBrushSize, eraseMode, onMaskChange, onFreeCropChange }: Props) {
   const selected = items.find((i) => i.id === selectedId) ?? items[0] ?? null;
   const [mode, setMode] = useState<ViewMode>("slider");
   const [pos, setPos] = useState(50);
@@ -332,50 +330,6 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
         )}
       </div>
 
-      {/* Tira de miniaturas clicables para elegir la imagen del preview */}
-      <div
-        className="mt-3 flex gap-2 overflow-x-auto pb-1"
-        role="listbox"
-        aria-label="Imágenes cargadas: elige una para la vista previa"
-      >
-        {items.map((item, idx) => (
-          <div key={item.id} className="relative shrink-0">
-            <button
-              type="button"
-              role="option"
-              aria-selected={item.id === selected.id}
-              onClick={() => onSelect(item.id)}
-              title={`${idx + 1} · ${item.file.name}`}
-              className={`rounded-lg p-0.5 ring-2 ${
-                item.id === selected.id ? "ring-cyan-600" : "ring-transparent hover:ring-slate-300"
-              }`}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={item.previewUrl}
-                alt={`${item.file.name} (miniatura ${idx + 1})`}
-                className="h-14 w-14 rounded-md bg-slate-100 object-cover"
-              />
-            </button>
-            {onRemove && (
-              <button
-                type="button"
-                onClick={() => onRemove(item.id)}
-                disabled={processing}
-                aria-label={`Eliminar ${item.file.name}`}
-                title={`Eliminar ${item.file.name}`}
-                className="absolute -top-1.5 -right-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-white text-xs font-bold text-red-600 shadow ring-1 ring-slate-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                ✕
-              </button>
-            )}
-          </div>
-        ))}
-      </div>
-      <p className="mt-1 truncate text-sm font-semibold text-slate-800">
-        {items.findIndex((i) => i.id === selected.id) + 1} de {items.length} ·{" "}
-        {selected.file.name}
-      </p>
 
       {processing && (
         <p className="mt-3 rounded-lg bg-cyan-50 px-3 py-2 text-sm font-medium text-cyan-800" role="status">
@@ -408,17 +362,17 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
           <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Modo de vista previa">
             {(
               [
-                ["antes", "Antes"],
-                ["despues", "Después"],
-                ["slider", "Comparar"],
-              ] as [ViewMode, string][]
-            ).map(([value, label]) => (
+                ["antes", "Antes", "Ver la imagen original"],
+                ["despues", "Después", "Ver la imagen procesada"],
+                ["slider", "Comparar", "Comparar antes y después con el deslizador"],
+              ] as [ViewMode, string, string][]
+            ).map(([value, label, title]) => (
               <button
                 key={value}
                 type="button"
                 onClick={() => setMode(value)}
                 disabled={eraseActive || cropActive}
-                title={eraseActive || cropActive ? "Mientras editas sobre la imagen original se muestra solo esa vista" : undefined}
+                title={eraseActive || cropActive ? "Mientras editas sobre la imagen original se muestra solo esa vista" : title}
                 aria-pressed={mode === value}
                 className={`rounded-lg px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
                   mode === value
@@ -461,6 +415,7 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
                 <button
                   type="button"
                   onClick={() => onFreeCropChange?.(null)}
+                  title="Quitar el recorte libre de esta imagen"
                   className="shrink-0 rounded-lg border border-cyan-600 bg-white px-2 py-1 text-xs font-bold text-cyan-700 hover:bg-cyan-100"
                 >
                   Quitar recorte
@@ -691,19 +646,6 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
               </dd>
             </div>
           </dl>
-          {result.scaled && (
-            <p className="mt-2 text-xs text-slate-500">
-              La salida real es muy grande: la preview se generó reducida a
-              {` ${PREVIEW_MAX_SIDE} px`} de lado para no colgar el navegador.
-              Las dimensiones y el peso mostrados son los reales de salida
-              (el peso es aproximado); en pantalla la imagen se ve escalada.
-            </p>
-          )}
-          <p className="mt-2 text-xs text-slate-500">
-            La vista previa usa el mismo procesado que el lote (formato,
-            resolución, compresión, ajustes, rotación, recorte, filtros y
-            marca de agua): lo que ves es lo que saldrá al pulsar Iniciar.
-          </p>
         </>
       )}
     </section>

@@ -326,6 +326,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
                 key={opt.label}
                 type="button"
                 disabled={disabled}
+                title={opt.label}
                 onClick={() =>
                   set({
                     resize:
@@ -433,6 +434,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               type="button"
               disabled={disabled}
               onClick={() => set({ compression: opt.value })}
+              title={`${opt.label} · ${opt.detail}`}
               className={`rounded-lg border px-3 py-2 text-sm transition ${
                 settings.compression === opt.value
                   ? "border-cyan-600 bg-cyan-600 text-white"
@@ -541,6 +543,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
             onClick={() =>
               set({ adjustments: { brightness: 100, contrast: 100, saturation: 100, grayscale: false, sepia: false } })
             }
+            title="Volver los ajustes a brillo, contraste y saturación al 100 %, sin escala de grises ni sepia"
             className="text-xs font-semibold text-cyan-700 hover:underline"
           >
             Restablecer ajustes
@@ -580,6 +583,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               type="button"
               disabled={disabled}
               onClick={() => set({ rotation: deg })}
+              title={`Rotar ${deg}°`}
               className={`rounded-lg border px-3 py-2 text-sm font-medium ${
                 settings.rotation === deg
                   ? "border-cyan-600 bg-cyan-600 text-white"
@@ -627,6 +631,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               type="button"
               disabled={disabled}
               onClick={() => set({ filter: f.value })}
+              title={f.label}
               className={`rounded-lg border px-3 py-2 text-sm font-medium ${
                 settings.filter === f.value
                   ? "border-cyan-600 bg-cyan-600 text-white"
@@ -652,6 +657,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               type="button"
               disabled={disabled}
               onClick={() => set({ crop: c.value })}
+              title={c.label}
               className={`rounded-lg border px-3 py-2 text-sm font-medium ${
                 settings.crop === c.value
                   ? "border-cyan-600 bg-cyan-600 text-white"
@@ -724,6 +730,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
                   type="button"
                   disabled={disabled}
                   onClick={() => set({ fitSquare: { ...settings.fitSquare, background: "blur" } })}
+                  title="Fondo difuminado con la propia imagen"
                   className={`rounded-lg border px-3 py-2 text-sm font-medium ${
                     settings.fitSquare.background === "blur"
                       ? "border-cyan-600 bg-cyan-600 text-white"
@@ -736,6 +743,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
                   type="button"
                   disabled={disabled}
                   onClick={() => set({ fitSquare: { ...settings.fitSquare, background: "color" } })}
+                  title="Fondo de color sólido (elige el color debajo)"
                   className={`rounded-lg border px-3 py-2 text-sm font-medium ${
                     settings.fitSquare.background === "color"
                       ? "border-cyan-600 bg-cyan-600 text-white"
@@ -995,6 +1003,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               type="button"
               disabled={disabled}
               onClick={() => set({ bgFillColor: null })}
+              title="Mantener el fondo transparente"
               className={`rounded-lg border px-3 py-2 text-sm font-medium ${
                 settings.bgFillColor === null
                   ? "border-cyan-600 bg-cyan-600 text-white"
@@ -1007,6 +1016,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               type="button"
               disabled={disabled}
               onClick={() => set({ bgFillColor: "#ffffff" })}
+              title="Rellenar el fondo quitado con un color"
               className={`rounded-lg border px-3 py-2 text-sm font-medium ${
                 settings.bgFillColor !== null
                   ? "border-cyan-600 bg-cyan-600 text-white"
@@ -1088,6 +1098,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
                     resetBackgroundModel();
                     ensureModel().catch(() => {});
                   }}
+                  title="Reintentar la descarga del modelo de quitar fondo"
                   className="mt-2 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700"
                 >
                   ↻ Reintentar descarga
@@ -1205,15 +1216,16 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               <div className="mt-2 flex gap-2" role="group" aria-label="Modo del pincel">
                 {(
                   [
-                    ["add", "🖌️ Pintar"],
-                    ["erase", "🧽 Borrar marca"],
-                  ] as ["add" | "erase", string][]
-                ).map(([value, label]) => (
+                    ["add", "🖌️ Pintar", "Pintar la zona a quitar"],
+                    ["erase", "🧽 Borrar marca", "Borrar parte de la marca pintada"],
+                  ] as ["add" | "erase", string, string][]
+                ).map(([value, label, title]) => (
                   <button
                     key={value}
                     type="button"
                     onClick={() => erase.onModeChange(value)}
                     disabled={disabled}
+                    title={title}
                     aria-pressed={erase.mode === value}
                     className={`rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-50 ${
                       erase.mode === value
@@ -1274,6 +1286,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
                           void ensureOpenCV().catch(() => {});
                         }
                       }}
+                      title="Reintentar la preparación del motor de borrado"
                       className="mt-2 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700"
                     >
                       ↻ Reintentar
@@ -1289,6 +1302,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               <button
                 type="button"
                 onClick={erase.onApply}
+                title="Quitar las zonas pintadas de la imagen"
                 disabled={disabled || erase.busy || !erase.hasMask}
                 className="rounded-xl bg-cyan-600 px-4 py-2.5 text-sm font-bold text-white shadow hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -1297,6 +1311,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               <button
                 type="button"
                 onClick={erase.onClearMask}
+                title="Borrar toda la marca pintada"
                 disabled={disabled || erase.busy || !erase.hasMask}
                 className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
@@ -1305,6 +1320,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               <button
                 type="button"
                 onClick={erase.onUndo}
+                title="Deshacer el último borrado aplicado"
                 disabled={disabled || erase.busy || !erase.canUndo}
                 className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
@@ -1313,6 +1329,7 @@ export default function SettingsPanel({ settings, onChange, disabled, modelStatu
               <button
                 type="button"
                 onClick={erase.onResetOriginal}
+                title="Quitar todos los borrados y volver a la imagen original"
                 disabled={disabled || erase.busy || !erase.hasEdit}
                 className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >

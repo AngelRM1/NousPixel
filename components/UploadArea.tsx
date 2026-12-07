@@ -37,6 +37,7 @@ export default function UploadArea({ onFiles, disabled }: Props) {
         type="button"
         disabled={disabled}
         onClick={() => inputRef.current?.click()}
+        title="Elegir imágenes o soltarlas aquí"
         onDragOver={(e) => {
           e.preventDefault();
           setDragOver(true);

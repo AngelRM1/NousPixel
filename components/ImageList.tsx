@@ -7,6 +7,11 @@ interface Props {
   items: ImageItem[];
   onRemove: (id: string) => void;
   disabled?: boolean;
+  /** Id de la imagen que muestra la vista previa (la tira de miniaturas
+      del preview se quitó: la selección vive aquí, en la lista). */
+  selectedId?: string | null;
+  /** Al pulsar una fila, esa imagen pasa a verse en la vista previa. */
+  onSelect?: (id: string) => void;
   /** Reordenar arrastrando: mueve fromId justo antes de toId. El orden
       manda en el renombrado y en el ZIP. */
   onReorder?: (fromId: string, toId: string) => void;
@@ -68,7 +73,7 @@ function CompareView({ item }: { item: ImageItem }) {
   );
 }
 
-export default function ImageList({ items, onRemove, disabled, onReorder }: Props) {
+export default function ImageList({ items, onRemove, disabled, onReorder, selectedId, onSelect }: Props) {
   const [compareId, setCompareId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
@@ -86,6 +91,8 @@ export default function ImageList({ items, onRemove, disabled, onReorder }: Prop
             <li
               key={item.id}
               draggable={!disabled && !!onReorder}
+              onClick={() => onSelect?.(item.id)}
+              title={`Ver ${item.file.name} en la vista previa`}
               onDragStart={(e) => {
                 e.dataTransfer.setData("text/plain", item.id);
                 e.dataTransfer.effectAllowed = "move";
@@ -111,8 +118,8 @@ export default function ImageList({ items, onRemove, disabled, onReorder }: Prop
                 setDragOverId(null);
                 if (fromId && fromId !== item.id) onReorder?.(fromId, item.id);
               }}
-              className={`rounded-2xl border bg-white p-3 shadow-sm ${
-                dragOverId === item.id
+              className={`cursor-pointer rounded-2xl border bg-white p-3 shadow-sm ${
+                dragOverId === item.id || item.id === selectedId
                   ? "border-cyan-600 ring-2 ring-cyan-300"
                   : "border-slate-200"
               } ${dragId === item.id ? "opacity-50" : ""}`}
@@ -163,6 +170,7 @@ export default function ImageList({ items, onRemove, disabled, onReorder }: Prop
                       <button
                         type="button"
                         onClick={() => setCompareId(showCompare ? null : item.id)}
+                        title={showCompare ? "Ocultar la comparación antes / después" : "Comparar la original con la procesada"}
                         className="text-xs font-semibold text-cyan-700 hover:underline"
                       >
                         {showCompare ? "Ocultar comparación" : "Comparar antes / después"}
@@ -172,6 +180,7 @@ export default function ImageList({ items, onRemove, disabled, onReorder }: Prop
                       <a
                         href={item.resultUrl}
                         download={item.resultName}
+                        title={`Descargar ${item.resultName}`}
                         className="text-xs font-semibold text-emerald-700 hover:underline"
                       >
                         ⬇ Descargar esta imagen
@@ -185,6 +194,7 @@ export default function ImageList({ items, onRemove, disabled, onReorder }: Prop
                   onClick={() => onRemove(item.id)}
                   className="self-start rounded-lg px-2 py-1 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50"
                   aria-label={`Quitar ${item.file.name}`}
+                  title={`Quitar ${item.file.name} del lote`}
                 >
                   ✕
                 </button>

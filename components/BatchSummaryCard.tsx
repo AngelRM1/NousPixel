@@ -101,6 +101,7 @@ export default function BatchSummaryCard({ batchSummary, onSplit }: Props) {
           <button
             type="button"
             onClick={onSplit}
+            title="Procesar solo las imágenes que caben en los límites del lote"
             className="mt-3 rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700"
           >
             Procesar solo las primeras que caben ({batchSummary.fit.length} de{" "}

@@ -137,12 +137,16 @@ const inputCls =
     se acortan (con el texto completo en el title): con text-xs las
     palabras se partían a mitad («Ori/gin/al», «Nin/gun/o») en el panel
     de 340 px. En v1.8.1 se partían igual a 11 px («Ning uno»,
-    «Vinta ge»): el contenido real de la fila es ~268 px y 5 botones
-    quedan a ~47 px. Ahora 10 px + px-0.5 + whitespace-nowrap: las
-    palabras nunca se parten; las filas de 5 botones con etiqueta larga
-    (Resolución, Filtros) usan gap-1 para ganar ~3 px por botón. */
-const optionBtnCls = (active: boolean) =>
-  `min-w-0 flex-1 rounded-lg border px-0.5 py-2 text-[10px] leading-tight whitespace-nowrap transition ${
+    «Vinta ge») y el whitespace-nowrap a 10 px pasó a recortar «Ninguno»
+    («Ningun»): la fila mide en realidad ~234 px (panel 340 − borde 2 −
+    p-4 32 − p-5 40 − px-4 32), así que 5 botones quedan a ~43,6 px y el
+    texto dispone de ~39,6 px; «Ninguno» mide 41,8 px a 10 px en DejaVu
+    (la fuente más ancha) y «Original» 39,1 px, por eso uno se recortaba
+    y el otro no. Las filas de 5 botones con etiqueta larga (Resolución,
+    Filtros) usan la variante compacta: 9 px + px-0 + gap-1 («Ninguno»
+    mide 37,6 px a 9 px, con ~6 px de margen). */
+const optionBtnCls = (active: boolean, compact = false) =>
+  `min-w-0 flex-1 rounded-lg border ${compact ? "px-0 text-[9px]" : "px-0.5 text-[10px]"} py-2 leading-tight whitespace-nowrap transition ${
     active
       ? "border-cyan-600 bg-cyan-600 text-white"
       : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
@@ -472,8 +476,8 @@ export default function SettingsPanel({
           {resizeConfigured && <ConfiguredBadge />}
           <ResetButton onReset={() => set({ resize: { kind: "original" } })} disabled={disabled} />
         </div>
-        {/* v1.8.1: gap-1 (antes gap-2): con 5 botones la etiqueta más
-            larga («Original») necesita cada píxel del ancho. */}
+        {/* v1.8.1: gap-1 (antes gap-2). v1.8.2: variante compacta (9 px +
+            px-0): a 10 px «Original» cabía por 0,5 px y «Ninguno» no. */}
         <div className="flex gap-1">
           {(
             [
@@ -501,7 +505,7 @@ export default function SettingsPanel({
                         : { kind: "width", width: opt.width },
                   })
                 }
-                className={optionBtnCls(active)}
+                className={optionBtnCls(active, true)}
               >
                 {opt.short}
               </button>
@@ -837,8 +841,8 @@ export default function SettingsPanel({
         configured={filterConfigured}
         onReset={() => set({ filter: "none" })}
       >
-        {/* v1.8.1: gap-1 (antes gap-2): con 5 botones la etiqueta más
-            larga («Ninguno») necesita cada píxel del ancho. */}
+        {/* v1.8.1: gap-1 (antes gap-2). v1.8.2: variante compacta (9 px +
+            px-0): a 10 px «Ninguno» se recortaba («Ningun»). */}
         <div className="flex gap-1">
           {FILTERS.map((f) => (
             <button
@@ -847,7 +851,7 @@ export default function SettingsPanel({
               disabled={disabled}
               onClick={() => set({ filter: f.value })}
               title={f.label}
-              className={optionBtnCls(settings.filter === f.value)}
+              className={optionBtnCls(settings.filter === f.value, true)}
             >
               {f.short}
             </button>

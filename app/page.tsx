@@ -11,7 +11,12 @@ import {
   subscribeModelStatus,
   type ModelStatus,
 } from "@/lib/backgroundRemoval";
-import { checkOutputSupport, downloadBlob, downloadResults, effectiveFormat, processImage, type ConcreteFormat } from "@/lib/imageProcessor";
+import { checkOutputSupport, downloadBlob, downloadResults, effectiveFormat, processImage, applyBlur, type ConcreteFormat } from "@/lib/imageProcessor";
+import { readImageMetadata } from "@/lib/metadata";
+import { clearHistory, deleteHistoryEntry, getHistoryUsageBytes, listHistoryEntries, saveHistoryEntry, type HistoryEntry } from "@/lib/history";
+import { loadCustomPresets, saveCustomPresets, type CustomPreset } from "@/lib/presets";
+import { buildContactSheet, type PdfLayout } from "@/lib/pdf";
+import { ensureSuperres, resetSuperres, subscribeSuperresStatus, upscaleImage, SUPERRES_MAX_INPUT_SIDE, type SuperresStatus } from "@/lib/superres";
 import {
   individualIssuesOf,
   NO_PROGRESS_MS,
@@ -30,11 +35,14 @@ import {
 } from "@/lib/objectRemoval";
 import { buildRenamedName, parseStart, renamePreview } from "@/lib/rename";
 import {
+  COMPRESSION_LABEL,
   DEFAULT_SETTINGS,
+  formatBytes,
   SLOW_IMAGE_MS,
   SLOW_TOTAL_MS,
   type EditorSettings,
   type ImageItem,
+  type ImageMetaInfo,
 } from "@/lib/types";
 
 let counter = 0;
@@ -72,6 +80,59 @@ async function sourceToCanvas(item: ImageItem): Promise<HTMLCanvasElement> {
 function formatElapsed(ms: number): string {
   const s = Math.floor(ms / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** Clave de los ajustes persistidos (solo ajustes: nunca imágenes ni máscaras). */
+const SETTINGS_KEY = "nouspixel-settings-v1";
+
+/** Fusiona un guardado (quizá viejo, sin los campos nuevos) con los
+    valores por defecto, sección por sección, para que nada se rompa. */
+function mergeSettings(parsed: unknown): EditorSettings {
+  if (typeof parsed !== "object" || parsed === null) return DEFAULT_SETTINGS;
+  const p = parsed as Partial<EditorSettings> & Record<string, unknown>;
+  const obj = (v: unknown): Record<string, unknown> =>
+    typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {};
+  const md = obj(p.metadata);
+  return {
+    ...DEFAULT_SETTINGS,
+    ...(p as Partial<EditorSettings>),
+    adjustments: { ...DEFAULT_SETTINGS.adjustments, ...obj(p.adjustments) },
+    watermark: { ...DEFAULT_SETTINGS.watermark, ...obj(p.watermark) },
+    fitSquare: { ...DEFAULT_SETTINGS.fitSquare, ...obj(p.fitSquare) },
+    frame: { ...DEFAULT_SETTINGS.frame, ...obj(p.frame) },
+    rename: { ...DEFAULT_SETTINGS.rename, ...obj(p.rename) },
+    metadata: {
+      ...DEFAULT_SETTINGS.metadata,
+      ...md,
+      fields: { ...DEFAULT_SETTINGS.metadata.fields, ...obj(md.fields) },
+    },
+  };
+}
+
+function loadPersistedSettings(): EditorSettings | null {
+  try {
+    if (typeof window === "undefined") return null;
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return null;
+    return mergeSettings(JSON.parse(raw) as unknown);
+  } catch {
+    return null;
+  }
+}
+
+/** Etiqueta legible de los ajustes de un lote (para el historial). */
+function settingsLabelFor(s: EditorSettings): string {
+  const format = s.format === "original" ? "Original" : s.format.toUpperCase();
+  const r = s.resize;
+  const resize =
+    r.kind === "original"
+      ? "Original"
+      : r.kind === "width"
+        ? `${r.width} px`
+        : r.kind === "percent"
+          ? `${r.percent} %`
+          : "Personalizado";
+  return `${format} · ${resize} · ${COMPRESSION_LABEL[s.compression]}`;
 }
 
 /** Sección colapsable del acordeón móvil: encabezado siempre visible. */
@@ -148,6 +209,95 @@ export default function Home() {
   const [rightOpen, setRightOpen] = useState(true);
   /** Modal con la sección completa de donaciones (no tapa la vista previa). */
   const [showDonations, setShowDonations] = useState(false);
+
+  /* ---------- v1.8.0: persistencia, presets, logo, desenfoque, super-res, metadatos, historial, PDF ---------- */
+  /** true cuando hay imágenes cargadas sin descargar (aviso beforeunload). */
+  const unsavedRef = useRef(false);
+  /** Presets propios (localStorage, se cargan al montar). */
+  const [customPresets, setCustomPresets] = useState<CustomPreset[]>([]);
+  /** Logo de la marca de agua: archivo, URL para el panel y lienzo listo para processImage. */
+  const [watermarkLogo, setWatermarkLogo] = useState<{ url: string; name: string } | null>(null);
+  const [watermarkLogoCanvas, setWatermarkLogoCanvas] = useState<HTMLCanvasElement | null>(null);
+  const watermarkLogoUrlRef = useRef<string | null>(null);
+  /** Pincel de desenfoque (espeja Quitar elementos). */
+  const [blurActive, setBlurActive] = useState(false);
+  const [blurMode, setBlurMode] = useState<"add" | "erase">("add");
+  const [blurBrushSize, setBlurBrushSize] = useState(30);
+  const [blurRadius, setBlurRadius] = useState(15);
+  const [blurBusy, setBlurBusy] = useState(false);
+  const [blurHasMask, setBlurHasMask] = useState(false);
+  const [blurMaskVersion, setBlurMaskVersion] = useState(0);
+  const blurMasksRef = useRef(new Map<string, HTMLCanvasElement>());
+  /** Super-resolución IA (modelo perezoso, como OpenCV/LaMa). */
+  const [superresScale, setSuperresScale] = useState<2 | 4>(2);
+  const [superresStatus, setSuperresStatus] = useState<SuperresStatus>({ state: "idle", progress: 0 });
+  const [superresBusy, setSuperresBusy] = useState(false);
+  /** Visor de metadatos (modal). */
+  const [metadataModal, setMetadataModal] = useState<{ item: ImageItem; info: ImageMetaInfo } | null>(null);
+  /** Historial de procesados (IndexedDB). */
+  const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
+  const [historyUsageBytes, setHistoryUsageBytes] = useState(0);
+  const [historyAvailable, setHistoryAvailable] = useState(true);
+  /** Diseño del PDF (1x1 = una imagen por página, como hasta ahora). */
+  const [pdfLayout, setPdfLayout] = useState<PdfLayout>("1x1");
+
+  // Cargar los ajustes guardados al montar (fusión por secciones, ver arriba).
+  const settingsHydratedRef = useRef(false);
+  useEffect(() => {
+    const saved = loadPersistedSettings();
+    settingsHydratedRef.current = true;
+    if (saved) setSettings(saved);
+  }, []);
+
+  // Guardar los ajustes con debounce de 500 ms (solo ajustes).
+  useEffect(() => {
+    if (!settingsHydratedRef.current) return;
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+      } catch {
+        // Almacenamiento lleno o no disponible: nada se rompe.
+      }
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [settings]);
+
+  // Cargar los presets propios al montar.
+  useEffect(() => {
+    setCustomPresets(loadCustomPresets());
+  }, []);
+
+  // Seguir el estado del modelo de super-resolución.
+  useEffect(() => subscribeSuperresStatus(setSuperresStatus), []);
+
+  // Aviso antes de recargar/cerrar si hay imágenes sin descargar.
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => {
+      if (!unsavedRef.current) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, []);
+
+  /** Recarga la lista del historial y su uso (MB). */
+  const refreshHistory = useCallback(async () => {
+    if (typeof indexedDB === "undefined") {
+      setHistoryAvailable(false);
+      return;
+    }
+    try {
+      const [entries, usage] = await Promise.all([listHistoryEntries(), getHistoryUsageBytes()]);
+      setHistoryEntries(entries);
+      setHistoryUsageBytes(usage);
+    } catch {
+      setHistoryAvailable(false);
+    }
+  }, []);
+  useEffect(() => {
+    void refreshHistory();
+  }, [refreshHistory]);
 
   // En móvil los paneles empiezan cerrados como cajones.
   useEffect(() => {
@@ -243,9 +393,12 @@ export default function Home() {
     return () => clearInterval(id);
   }, [processing]);
 
-  // Liberar las URLs de vista previa al desmontar.
+  // Liberar las URLs de vista previa (y del logo) al desmontar.
   useEffect(() => {
-    return () => items.forEach((i) => { URL.revokeObjectURL(i.previewUrl); if (i.resultUrl) URL.revokeObjectURL(i.resultUrl); });
+    return () => {
+      items.forEach((i) => { URL.revokeObjectURL(i.previewUrl); if (i.resultUrl) URL.revokeObjectURL(i.resultUrl); });
+      if (watermarkLogoUrlRef.current) URL.revokeObjectURL(watermarkLogoUrlRef.current);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -258,6 +411,7 @@ export default function Home() {
     setNotice(null);
     setSummary(null);
     setSplitConfirmed(false);
+    unsavedRef.current = true;
     for (const file of imageFiles) {
       try {
         const { width, height } = await readDimensions(file);
@@ -287,10 +441,13 @@ export default function Home() {
 
   const removeItem = useCallback((id: string) => {
     eraseMasksRef.current.delete(id);
+    blurMasksRef.current.delete(id);
     setItems((prev) => {
       const item = prev.find((i) => i.id === id);
       if (item) { URL.revokeObjectURL(item.previewUrl); if (item.resultUrl) URL.revokeObjectURL(item.resultUrl); }
-      return prev.filter((i) => i.id !== id);
+      const next = prev.filter((i) => i.id !== id);
+      if (next.length === 0) unsavedRef.current = false;
+      return next;
     });
     setSplitConfirmed(false);
   }, []);
@@ -298,7 +455,9 @@ export default function Home() {
   const clearAll = useCallback(() => {
     items.forEach((i) => { URL.revokeObjectURL(i.previewUrl); if (i.resultUrl) URL.revokeObjectURL(i.resultUrl); });
     eraseMasksRef.current.clear();
-    setEraseHasMask(false);
+    blurMasksRef.current.clear();
+    setBlurHasMask(false);
+    unsavedRef.current = false;
     setItems([]);
     setNotice(null);
     setSummary(null);
@@ -315,6 +474,7 @@ export default function Home() {
    * no ofrecer descargas con ajustes viejos.
    */
   const resetResults = useCallback(() => {
+    unsavedRef.current = true;
     setItems((prev) =>
       prev.map((i) => {
         if (i.status !== "listo" && i.status !== "error" && i.status !== "omitido") return i;
@@ -371,6 +531,8 @@ export default function Home() {
   const handleEraseActiveChange = useCallback(
     (active: boolean) => {
       setEraseActive(active);
+      // Solo un modo de pintado activo a la vez.
+      if (active) setBlurActive(false);
       if (active && selectedItem && selectedItem.width > 0) {
         const mask = getEraseMask(selectedItem);
         setEraseHasMask(maskHasStrokes(mask));
@@ -524,6 +686,328 @@ export default function Home() {
     onResetOriginal: handleEraseResetOriginal,
   };
 
+  /* ---------- Presets personalizados ---------- */
+
+  const handleSaveCustomPreset = useCallback(
+    (name: string) => {
+      const preset: CustomPreset = {
+        id: crypto.randomUUID(),
+        name,
+        patch: {
+          format: settings.format,
+          resize: settings.resize,
+          compression: settings.compression,
+        },
+      };
+      setCustomPresets((prev) => {
+        const next = [...prev, preset];
+        saveCustomPresets(next);
+        return next;
+      });
+      setNotice(`✅ Preset «${name}» guardado.`);
+    },
+    [settings],
+  );
+
+  const handleApplyCustomPreset = useCallback((preset: CustomPreset) => {
+    setSettings((prev) => ({ ...prev, ...preset.patch }));
+  }, []);
+
+  const handleDeleteCustomPreset = useCallback((id: string) => {
+    setCustomPresets((prev) => {
+      const next = prev.filter((p) => p.id !== id);
+      saveCustomPresets(next);
+      return next;
+    });
+  }, []);
+
+  /* ---------- Marca de agua con logo ---------- */
+
+  const handleWatermarkLogoChange = useCallback(async (file: File | null) => {
+    if (watermarkLogoUrlRef.current) {
+      URL.revokeObjectURL(watermarkLogoUrlRef.current);
+      watermarkLogoUrlRef.current = null;
+    }
+    if (!file) {
+      setWatermarkLogo(null);
+      setWatermarkLogoCanvas(null);
+      return;
+    }
+    try {
+      const url = URL.createObjectURL(file);
+      const bitmap = await createImageBitmap(file);
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("No se pudo cargar el logo.");
+      ctx.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      watermarkLogoUrlRef.current = url;
+      setWatermarkLogo({ url, name: file.name });
+      setWatermarkLogoCanvas(canvas);
+    } catch {
+      setWatermarkLogo(null);
+      setWatermarkLogoCanvas(null);
+      setNotice("⚠️ No se pudo cargar el logo de la marca de agua.");
+    }
+  }, []);
+
+  /* ---------- Copiar al portapapeles ---------- */
+
+  const handleCopyImage = useCallback(async (item: ImageItem) => {
+    const blob = item.resultBlob;
+    if (!blob) return;
+    try {
+      let png = blob;
+      if (blob.type !== "image/png") {
+        const bitmap = await createImageBitmap(blob);
+        const canvas = document.createElement("canvas");
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("No se pudo copiar la imagen.");
+        ctx.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        png = await new Promise<Blob>((resolve, reject) =>
+          canvas.toBlob(
+            (b) => (b ? resolve(b) : reject(new Error("No se pudo copiar la imagen."))),
+            "image/png",
+          ),
+        );
+      }
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+      setNotice("Copiado al portapapeles");
+    } catch {
+      setNotice("Este navegador no permite copiar imágenes");
+    }
+  }, []);
+
+  /* ---------- Pincel de desenfoque (espeja Quitar elementos) ---------- */
+
+  const getBlurMask = useCallback((item: ImageItem): HTMLCanvasElement => {
+    let mask = blurMasksRef.current.get(item.id);
+    if (!mask) {
+      mask = createEraseMask(item.width, item.height);
+      blurMasksRef.current.set(item.id, mask);
+    }
+    return mask;
+  }, []);
+
+  // Al cambiar de imagen con el pincel activo, preparar su máscara.
+  useEffect(() => {
+    if (!blurActive) return;
+    const item = selectedItem;
+    if (item && item.width > 0) {
+      const mask = getBlurMask(item);
+      setBlurHasMask(maskHasStrokes(mask));
+      setBlurMaskVersion((v) => v + 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewSelectedId, blurActive]);
+
+  const handleBlurActiveChange = useCallback(
+    (active: boolean) => {
+      setBlurActive(active);
+      // Solo un modo de pintado activo a la vez.
+      if (active) setEraseActive(false);
+      if (active && selectedItem && selectedItem.width > 0) {
+        const mask = getBlurMask(selectedItem);
+        setBlurHasMask(maskHasStrokes(mask));
+        setBlurMaskVersion((v) => v + 1);
+      }
+    },
+    [selectedItem, getBlurMask],
+  );
+
+  const handleBlurApply = useCallback(async () => {
+    const item = selectedItem;
+    if (!item || blurBusy) return;
+    const mask = blurMasksRef.current.get(item.id);
+    if (!mask || !maskHasStrokes(mask)) {
+      setNotice("Pinta primero sobre la imagen la zona que quieras desenfocar.");
+      return;
+    }
+    setBlurBusy(true);
+    try {
+      const source = await sourceToCanvas(item);
+      const result = applyBlur(source, mask, blurRadius);
+      setItems((prev) =>
+        prev.map((i) => {
+          if (i.id !== item.id) return i;
+          return {
+            ...i,
+            ...staleResultFields(i),
+            editedBackup: i.editedCanvas ?? null,
+            editedCanvas: result,
+            editedVersion: (i.editedVersion ?? 0) + 1,
+          };
+        }),
+      );
+      blurMasksRef.current.set(item.id, createEraseMask(item.width, item.height));
+      setBlurHasMask(false);
+      setBlurMaskVersion((v) => v + 1);
+      setSummary(null);
+      unsavedRef.current = true;
+      setNotice(`✅ Desenfoque aplicado a ${item.file.name}. Pulsa Iniciar para procesarla con los ajustes actuales.`);
+    } catch (err) {
+      setNotice(
+        `⚠️ No se pudo aplicar el desenfoque: ${err instanceof Error ? err.message : "error desconocido."}`,
+      );
+    } finally {
+      setBlurBusy(false);
+    }
+  }, [selectedItem, blurBusy, blurRadius]);
+
+  const handleBlurClearMask = useCallback(() => {
+    const item = selectedItem;
+    if (!item) return;
+    blurMasksRef.current.set(item.id, createEraseMask(item.width, item.height));
+    setBlurHasMask(false);
+    setBlurMaskVersion((v) => v + 1);
+  }, [selectedItem]);
+
+  const currentBlurMask = selectedItem
+    ? (blurMasksRef.current.get(selectedItem.id) ?? null)
+    : null;
+  const blurProps = {
+    active: blurActive,
+    onActiveChange: handleBlurActiveChange,
+    mode: blurMode,
+    onModeChange: setBlurMode,
+    brushSize: blurBrushSize,
+    onBrushSizeChange: setBlurBrushSize,
+    radius: blurRadius,
+    onRadiusChange: setBlurRadius,
+    busy: blurBusy,
+    hasMask: blurHasMask,
+    onApply: handleBlurApply,
+    onClearMask: handleBlurClearMask,
+  };
+
+  /* ---------- Super-resolución IA ---------- */
+
+  /** Solo con imagen seleccionada y lado mayor ≤ 1024 px. */
+  const superresAvailable =
+    !!selectedItem && Math.max(selectedItem.width, selectedItem.height) <= SUPERRES_MAX_INPUT_SIDE;
+  const superresUnavailableReason = !selectedItem
+    ? "Carga una imagen"
+    : !superresAvailable
+      ? "La imagen supera 1024 px de lado"
+      : undefined;
+
+  const handleSuperresApply = useCallback(async () => {
+    const item = selectedItem;
+    if (!item || superresBusy || !superresAvailable) return;
+    setSuperresBusy(true);
+    try {
+      // El modelo se descarga solo al pulsar Aplicar (nunca al abrir la sección).
+      if (superresStatus.state !== "ready") await ensureSuperres();
+      const source = await sourceToCanvas(item);
+      const result = await upscaleImage(source, superresScale);
+      setItems((prev) =>
+        prev.map((i) => {
+          if (i.id !== item.id) return i;
+          return {
+            ...i,
+            ...staleResultFields(i),
+            editedBackup: i.editedCanvas ?? null,
+            editedCanvas: result,
+            editedVersion: (i.editedVersion ?? 0) + 1,
+          };
+        }),
+      );
+      setSummary(null);
+      unsavedRef.current = true;
+      setNotice(`✅ Super-resolución ×${superresScale} aplicada a ${item.file.name}. Pulsa Iniciar para procesarla con los ajustes actuales.`);
+    } catch (err) {
+      setNotice(
+        `⚠️ No se pudo aplicar la super-resolución: ${err instanceof Error ? err.message : "error desconocido."}`,
+      );
+    } finally {
+      setSuperresBusy(false);
+    }
+  }, [selectedItem, superresBusy, superresAvailable, superresStatus.state, superresScale]);
+
+  const handleSuperresRetry = useCallback(() => {
+    resetSuperres();
+    ensureSuperres().catch(() => {
+      // El error queda en el status y se muestra en el panel.
+    });
+  }, []);
+
+  const superresProps = {
+    scale: superresScale,
+    onScaleChange: setSuperresScale,
+    status: superresStatus,
+    busy: superresBusy,
+    onApply: handleSuperresApply,
+    available: superresAvailable,
+    unavailableReason: superresUnavailableReason,
+    onRetry: handleSuperresRetry,
+  };
+
+  /* ---------- Metadatos ---------- */
+
+  const handleShowMetadata = useCallback(async (item: ImageItem) => {
+    if (item.metaInfo) {
+      setMetadataModal({ item, info: item.metaInfo });
+      return;
+    }
+    try {
+      const info = await readImageMetadata(item.file);
+      setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, metaInfo: info } : i)));
+      setMetadataModal({ item, info });
+    } catch {
+      setNotice("⚠️ No se pudieron leer los metadatos de esta imagen.");
+    }
+  }, []);
+
+  const handleToggleMetaSelected = useCallback((id: string) => {
+    setItems((prev) =>
+      prev.map((i) => (i.id === id ? { ...i, metaSelected: !i.metaSelected } : i)),
+    );
+  }, []);
+
+  const scopeSelectedCount = items.filter((i) => i.metaSelected).length;
+
+  /* ---------- Historial ---------- */
+
+  const handleDownloadHistoryEntry = useCallback(async (entry: HistoryEntry) => {
+    try {
+      const JSZip = (await import("jszip")).default;
+      const zip = new JSZip();
+      for (const f of entry.files) zip.file(f.name, f.blob);
+      const blob = await zip.generateAsync({ type: "blob" });
+      downloadBlob(blob, `historial-${new Date(entry.date).toISOString().slice(0, 10)}.zip`);
+    } catch {
+      setNotice("⚠️ No se pudo descargar esa entrada del historial.");
+    }
+  }, []);
+
+  const handleDeleteHistoryEntry = useCallback(
+    async (id: string) => {
+      try {
+        await deleteHistoryEntry(id);
+        await refreshHistory();
+      } catch {
+        setHistoryAvailable(false);
+        setNotice("⚠️ No se pudo eliminar esa entrada del historial.");
+      }
+    },
+    [refreshHistory],
+  );
+
+  const handleClearHistory = useCallback(async () => {
+    try {
+      await clearHistory();
+      await refreshHistory();
+    } catch {
+      setHistoryAvailable(false);
+      setNotice("⚠️ No se pudo limpiar el historial.");
+    }
+  }, [refreshHistory]);
+
   /* ---------- Recorte libre ---------- */
 
   /** Zona dibujada sobre la vista previa (o null para quitar el recorte).
@@ -614,12 +1098,16 @@ export default function Home() {
     return () => window.removeEventListener("paste", onPasteEvent);
   }, [addFiles]);
 
-  /** Descargar las procesadas en un PDF (una imagen por página). */
+  /** Descargar las procesadas en un PDF: 1x1 = una imagen por página
+      (como hasta ahora); 2x2 / 3x3 = hoja de contacto A4. */
   const handleDownloadPdf = useCallback(async () => {
     try {
-      const { buildPdf } = await import("@/lib/pdf");
-      const { blob, included, skipped } = await buildPdf(items);
+      const { blob, included, skipped } =
+        pdfLayout === "1x1"
+          ? await (await import("@/lib/pdf")).buildPdf(items)
+          : await buildContactSheet(items, pdfLayout);
       downloadBlob(blob, "imagenes-procesadas.pdf");
+      unsavedRef.current = false;
       setNotice(
         `📄 PDF descargado con ${included} imagen${included === 1 ? "" : "es"}.` +
           (skipped > 0 ? ` ${skipped} no se ${skipped === 1 ? "pudo añadir" : "pudieron añadir"}.` : ""),
@@ -629,7 +1117,7 @@ export default function Home() {
         err instanceof Error ? `⚠️ ${err.message}` : "⚠️ No se pudo generar el PDF.",
       );
     }
-  }, [items]);
+  }, [items, pdfLayout]);
   const batchSummary = useMemo(() => summarizeBatch(items), [items]);
 
   /** Peso acumulado en memoria de los resultados listos (los blobs del ZIP). */
@@ -766,6 +1254,10 @@ export default function Home() {
       lastProgressRef.current = Date.now();
 
       let cancelled = false;
+      // Resultados de ESTE lote (para el historial): nombre, blob y tamaño.
+      const doneResults: { name: string; blob: Blob; width: number; height: number }[] = [];
+      let errorCount = 0;
+      const omittedCount = working.filter((i) => i.status === "omitido").length;
       for (let idx = 0; idx < eligible.length; idx++) {
         const item = eligible[idx];
         if (cancelRef.current) { cancelled = true; break; }
@@ -781,7 +1273,13 @@ export default function Home() {
               )
             : undefined;
         try {
-          const result = await processImage(item, settings, renamed);
+          const result = await processImage(
+            item,
+            settings,
+            renamed,
+            watermarkLogoCanvas ? { watermarkLogo: watermarkLogoCanvas } : undefined,
+          );
+          doneResults.push({ name: result.name, blob: result.blob, width: result.width, height: result.height });
           const resultUrl = URL.createObjectURL(result.blob);
           setItems((prev) =>
             prev.map((i) =>
@@ -800,6 +1298,7 @@ export default function Home() {
             ),
           );
         } catch (err) {
+          errorCount += 1;
           setItems((prev) =>
             prev.map((i) =>
               i.id === item.id
@@ -819,6 +1318,27 @@ export default function Home() {
       }
 
       setProcessing(false);
+      // Historial: guardar este lote (al menos una imagen lista) con sus
+      // blobs, para re-descargarlo sin reprocesar. Si IndexedDB falla,
+      // la sección lo indica y el resto sigue funcionando.
+      if (doneResults.length > 0) {
+        const summaryText = `${doneResults.length} procesada${doneResults.length === 1 ? "" : "s"} · ${errorCount} con error · ${omittedCount} omitida${omittedCount === 1 ? "" : "s"}.`;
+        void (async () => {
+          try {
+            await saveHistoryEntry({
+              id: crypto.randomUUID(),
+              date: Date.now(),
+              count: doneResults.length,
+              summary: summaryText,
+              settingsLabel: settingsLabelFor(settings),
+              files: doneResults,
+            });
+            await refreshHistory();
+          } catch {
+            setHistoryAvailable(false);
+          }
+        })();
+      }
       setItems((prev) => {
         const ok = prev.filter((i) => i.status === "listo").length;
         const bad = prev.filter((i) => i.status === "error").length;
@@ -835,7 +1355,7 @@ export default function Home() {
         return prev;
       });
     },
-    [items, settings, processing, splitConfirmed],
+    [items, settings, processing, splitConfirmed, watermarkLogoCanvas, refreshHistory],
   );
 
   const handleCancel = useCallback(() => {
@@ -852,6 +1372,7 @@ export default function Home() {
   const handleDownload = useCallback(async () => {
     try {
       await downloadResults(items);
+      unsavedRef.current = false;
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "No se pudo generar la descarga.");
     }
@@ -929,6 +1450,13 @@ export default function Home() {
               eraseMode={eraseMode}
               onMaskChange={setEraseHasMask}
               onFreeCropChange={handleFreeCropChange}
+              watermarkLogo={watermarkLogoCanvas}
+              blurActive={blurActive}
+              blurMask={currentBlurMask}
+              blurMaskVersion={blurMaskVersion}
+              blurBrushSize={blurBrushSize}
+              blurMode={blurMode}
+              onBlurMaskChange={setBlurHasMask}
             />
           )}
           </div>
@@ -990,6 +1518,18 @@ export default function Home() {
             onCancel={handleCancel}
             onDownload={handleDownload}
             onDownloadPdf={handleDownloadPdf}
+            pdfLayout={pdfLayout}
+            onPdfLayoutChange={setPdfLayout}
+            metadataSettings={settings.metadata}
+            onToggleMetaSelected={handleToggleMetaSelected}
+            onShowMetadata={handleShowMetadata}
+            onCopyImage={handleCopyImage}
+            historyEntries={historyEntries}
+            historyUsageBytes={historyUsageBytes}
+            historyAvailable={historyAvailable}
+            onDownloadHistoryEntry={handleDownloadHistoryEntry}
+            onDeleteHistoryEntry={handleDeleteHistoryEntry}
+            onClearHistory={handleClearHistory}
             onClear={clearAll}
             onShowDonations={() => setShowDonations(true)}
             onResetResults={resetResults}
@@ -1012,6 +1552,15 @@ export default function Home() {
             modelStatus={modelStatus}
             renameInfo={renameInfo}
             erase={eraseProps}
+            customPresets={customPresets}
+            onSaveCustomPreset={handleSaveCustomPreset}
+            onApplyCustomPreset={handleApplyCustomPreset}
+            onDeleteCustomPreset={handleDeleteCustomPreset}
+            watermarkLogo={watermarkLogo}
+            onWatermarkLogoChange={handleWatermarkLogoChange}
+            scopeSelectedCount={scopeSelectedCount}
+            blur={blurProps}
+            superres={superresProps}
             onHide={() => setRightOpen(false)}
           />
         </aside>
@@ -1104,6 +1653,18 @@ export default function Home() {
                   onCancel={handleCancel}
                   onDownload={handleDownload}
                   onDownloadPdf={handleDownloadPdf}
+                  pdfLayout={pdfLayout}
+                  onPdfLayoutChange={setPdfLayout}
+                  metadataSettings={settings.metadata}
+                  onToggleMetaSelected={handleToggleMetaSelected}
+                  onShowMetadata={handleShowMetadata}
+                  onCopyImage={handleCopyImage}
+                  historyEntries={historyEntries}
+                  historyUsageBytes={historyUsageBytes}
+                  historyAvailable={historyAvailable}
+                  onDownloadHistoryEntry={handleDownloadHistoryEntry}
+                  onDeleteHistoryEntry={handleDeleteHistoryEntry}
+                  onClearHistory={handleClearHistory}
                   onClear={clearAll}
                   onShowDonations={() => setShowDonations(true)}
                   onResetResults={resetResults}
@@ -1123,6 +1684,15 @@ export default function Home() {
                   modelStatus={modelStatus}
                   renameInfo={renameInfo}
                   erase={eraseProps}
+                  customPresets={customPresets}
+                  onSaveCustomPreset={handleSaveCustomPreset}
+                  onApplyCustomPreset={handleApplyCustomPreset}
+                  onDeleteCustomPreset={handleDeleteCustomPreset}
+                  watermarkLogo={watermarkLogo}
+                  onWatermarkLogoChange={handleWatermarkLogoChange}
+                  scopeSelectedCount={scopeSelectedCount}
+                  blur={blurProps}
+                  superres={superresProps}
                 />
               </MobileSection>
 
@@ -1153,6 +1723,13 @@ export default function Home() {
                       eraseMode={eraseMode}
                       onMaskChange={setEraseHasMask}
                       onFreeCropChange={handleFreeCropChange}
+                      watermarkLogo={watermarkLogoCanvas}
+                      blurActive={blurActive}
+                      blurMask={currentBlurMask}
+                      blurMaskVersion={blurMaskVersion}
+                      blurBrushSize={blurBrushSize}
+                      blurMode={blurMode}
+                      onBlurMaskChange={setBlurHasMask}
                     />
                     {/* Resumen del lote al pie del preview */}
                     {!processing && (
@@ -1210,6 +1787,94 @@ export default function Home() {
           )}
         </div>
       )}
+
+      {/* Modal de metadatos: solo lectura; la salida nunca lleva metadatos. */}
+      {metadataModal && (() => {
+        const { item, info } = metadataModal;
+        const meta = settings.metadata;
+        const inScope = meta.scope === "todas" || item.metaSelected === true;
+        const hideField = (f: "gps" | "camera" | "date" | "other") =>
+          inScope && (meta.mode === "todos" || meta.fields[f]);
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Metadatos de ${item.file.name}`}
+          >
+            <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl">
+              <div className="flex items-start justify-between gap-2">
+                <h2 className="text-base font-bold text-slate-900">🏷️ Metadatos</h2>
+                <button
+                  type="button"
+                  onClick={() => setMetadataModal(null)}
+                  className="shrink-0 rounded-lg px-2 py-1 text-sm font-bold text-slate-500 hover:bg-slate-100"
+                  aria-label="Cerrar metadatos"
+                  title="Cerrar metadatos"
+                >
+                  ✕ Cerrar
+                </button>
+              </div>
+              <p className="mt-1 truncate text-sm font-semibold text-slate-700">{item.file.name}</p>
+              <dl className="mt-3 space-y-2 text-sm text-slate-700">
+                <div className="flex justify-between gap-2">
+                  <dt className="font-semibold">Dimensiones</dt>
+                  <dd>{info.width > 0 ? `${info.width} × ${info.height} px` : "sin dimensiones"}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="font-semibold">Peso</dt>
+                  <dd>{formatBytes(info.sizeBytes)}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="font-semibold">Formato</dt>
+                  <dd>{info.format}</dd>
+                </div>
+                {!hideField("date") && info.date && (
+                  <div className="flex justify-between gap-2">
+                    <dt className="font-semibold">Fecha</dt>
+                    <dd>{info.date}</dd>
+                  </div>
+                )}
+                {!hideField("camera") && info.camera && (
+                  <div className="flex justify-between gap-2">
+                    <dt className="font-semibold">Cámara</dt>
+                    <dd>{info.camera}</dd>
+                  </div>
+                )}
+                {!hideField("gps") && info.gps && (
+                  <div className="flex justify-between gap-2">
+                    <dt className="font-semibold">GPS</dt>
+                    <dd>
+                      {info.gps.lat.toFixed(5)}, {info.gps.lon.toFixed(5)}
+                    </dd>
+                  </div>
+                )}
+                {!hideField("other") && info.extra && Object.entries(info.extra).map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-2">
+                    <dt className="font-semibold">{k}</dt>
+                    <dd className="text-right">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              {!info.hasExif && (
+                <p className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
+                  Sin datos EXIF: solo se muestra la información básica del archivo.
+                </p>
+              )}
+              {!hideField("gps") && info.gps && (
+                <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                  ⚠️ Esta foto incluye ubicación GPS. La salida nunca la lleva, pero ten
+                  cuidado al compartir el original.
+                </p>
+              )}
+              <p className="mt-3 text-xs text-slate-500">
+                La salida nunca lleva metadatos: el lienzo regenera los píxeles sin copiar
+                los datos de la cámara.
+              </p>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Modal de donaciones (la sección completa, fuera de la vista previa) */}
       {showDonations && (

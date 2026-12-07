@@ -136,9 +136,13 @@ const inputCls =
     ancho del contenedor. En v1.7.5 el texto baja a 11 px y las etiquetas
     se acortan (con el texto completo en el title): con text-xs las
     palabras se partían a mitad («Ori/gin/al», «Nin/gun/o») en el panel
-    de 340 px. */
+    de 340 px. En v1.8.1 se partían igual a 11 px («Ning uno»,
+    «Vinta ge»): el contenido real de la fila es ~268 px y 5 botones
+    quedan a ~47 px. Ahora 10 px + px-0.5 + whitespace-nowrap: las
+    palabras nunca se parten; las filas de 5 botones con etiqueta larga
+    (Resolución, Filtros) usan gap-1 para ganar ~3 px por botón. */
 const optionBtnCls = (active: boolean) =>
-  `min-w-0 flex-1 rounded-lg border px-1 py-2 text-[11px] leading-tight break-words transition ${
+  `min-w-0 flex-1 rounded-lg border px-0.5 py-2 text-[10px] leading-tight whitespace-nowrap transition ${
     active
       ? "border-cyan-600 bg-cyan-600 text-white"
       : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
@@ -184,7 +188,7 @@ function Section({
 }: {
   title: string;
   hint?: string;
-  /** Se avisa al abrir/cerrar el colapsable (para precargar, p. ej.). */
+  /** Se avisa al abrir/cerrar el colapsable. */
   onToggle?: (open: boolean) => void;
   /** Devuelve la sección a su valor neutro (no tocar). */
   onReset?: () => void;
@@ -328,6 +332,8 @@ export default function SettingsPanel({
           compresión; las secciones opcionales no se tocan. */}
       <div className="mt-4">
         <span className="text-sm font-semibold text-slate-700">⚡ Presets de un toque</span>
+        {/* v1.8.1: sin break-words en estos botones — el detalle parte
+            solo por los espacios, nunca a mitad de palabra. */}
         <div className="mt-1 flex gap-2">
           {PRESETS.map((p) => (
             <button
@@ -336,7 +342,7 @@ export default function SettingsPanel({
               disabled={disabled}
               onClick={() => set(p.patch)}
               title={p.detail}
-              className="min-w-0 flex-1 rounded-lg border border-amber-300 bg-amber-50 px-1 py-2 text-xs leading-tight break-words font-semibold text-amber-800 transition hover:border-amber-500 hover:bg-amber-100"
+              className="min-w-0 flex-1 rounded-lg border border-amber-300 bg-amber-50 px-1 py-2 text-xs leading-tight font-semibold text-amber-800 transition hover:border-amber-500 hover:bg-amber-100"
             >
               <span className="block">{p.label}</span>
               <span className="block text-[11px] font-normal text-amber-700">{p.detail}</span>
@@ -378,7 +384,10 @@ export default function SettingsPanel({
                 key={p.id}
                 className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5"
               >
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-700">
+                {/* v1.8.1: el nombre completo debe verse (antes truncate lo
+                    dejaba en «Revisión …»): hasta dos líneas, parte solo
+                    por los espacios, nunca a mitad de palabra. */}
+                <span className="min-w-0 flex-1 text-sm leading-snug font-semibold break-words text-slate-700 line-clamp-2">
                   {p.name}
                 </span>
                 <button
@@ -463,7 +472,9 @@ export default function SettingsPanel({
           {resizeConfigured && <ConfiguredBadge />}
           <ResetButton onReset={() => set({ resize: { kind: "original" } })} disabled={disabled} />
         </div>
-        <div className="flex gap-2">
+        {/* v1.8.1: gap-1 (antes gap-2): con 5 botones la etiqueta más
+            larga («Original») necesita cada píxel del ancho. */}
+        <div className="flex gap-1">
           {(
             [
               { kind: "original", label: "Original", short: "Original" },
@@ -592,7 +603,10 @@ export default function SettingsPanel({
               className={optionBtnCls(settings.compression === opt.value)}
             >
               <span className="block font-semibold">{opt.label}</span>
-              <span className="block text-xs opacity-80">{opt.detail}</span>
+              {/* v1.8.1: el botón es whitespace-nowrap (las palabras no se
+                  parten), pero el detalle sí puede partirse por los
+                  espacios («Calidad» / «100 %»): se devuelve a normal. */}
+              <span className="block text-xs whitespace-normal opacity-80">{opt.detail}</span>
             </button>
           ))}
         </div>
@@ -823,7 +837,9 @@ export default function SettingsPanel({
         configured={filterConfigured}
         onReset={() => set({ filter: "none" })}
       >
-        <div className="flex gap-2">
+        {/* v1.8.1: gap-1 (antes gap-2): con 5 botones la etiqueta más
+            larga («Ninguno») necesita cada píxel del ancho. */}
+        <div className="flex gap-1">
           {FILTERS.map((f) => (
             <button
               key={f.value}
@@ -1407,21 +1423,16 @@ export default function SettingsPanel({
         </div>
       </Section>
 
+      {/* v1.8.1: al abrir esta sección ya NO se precarga el modelo (~44 MB).
+          Antes se descargaba solo por mirar el colapsable; ahora se descarga
+          solo al activar la casilla «Quitar fondo» (useEffect de page.tsx
+          sobre settings.removeBackground) o al pulsar «Reintentar descarga»
+          tras un error. */}
       <Section
         title="🧩 Quitar fondo"
         hint="Desactivado por defecto — IA en tu navegador"
         configured={bgRemovalConfigured}
         onReset={() => set({ removeBackground: false, bgFillColor: null })}
-        onToggle={(open) => {
-          // Al abrir el colapsable, las herramientas de IA se precargan
-          // en segundo plano: así, cuando el usuario active la casilla,
-          // el modelo ya está listo (o casi) y no hay que esperar la
-          // descarga en ese momento. Solo se descarga una vez; después
-          // queda guardado en el navegador.
-          if (open && modelStatus?.state === "idle") {
-            void ensureModel().catch(() => {});
-          }
-        }}
       >
         <label className="flex items-start gap-2 text-sm text-slate-700">
           <input
@@ -1487,8 +1498,7 @@ export default function SettingsPanel({
           )}
         </div>
         {/* Estado de las herramientas de quitar fondo. Se muestra al
-            activar la casilla y también durante la precarga al abrir el
-            colapsable, para que el usuario vea que ya se están cargando. */}
+            activar la casilla (o si la descarga está en curso o falló). */}
         {modelStatus &&
           (settings.removeBackground ||
             modelStatus.state === "downloading" ||
@@ -1798,7 +1808,7 @@ export default function SettingsPanel({
               <button
                 type="button"
                 onClick={erase.onResetOriginal}
-                title="Quitar todos los borrados y volver a la imagen original"
+                title="Quitar todos los borrados y volver al estado previo al borrado (se conservan el desenfoque o la super-resolución aplicados antes)"
                 disabled={disabled || erase.busy || !erase.hasEdit}
                 className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >

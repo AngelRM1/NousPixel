@@ -42,6 +42,7 @@ export interface PreviewResult {
 export async function generatePreview(
   item: ImageItem,
   settings: EditorSettings,
+  extra?: { watermarkLogo?: HTMLCanvasElement | HTMLImageElement | null },
 ): Promise<PreviewResult> {
   if (item.width <= 0 || item.height <= 0) {
     throw new Error(
@@ -68,7 +69,7 @@ export async function generatePreview(
 
   // El mismo procesado que el lote: si falla (GIF, AVIF no soportado,
   // quitar fondo activado...), el error exacto se propaga al panel.
-  const result = await processImage(item, previewSettings);
+  const result = await processImage(item, previewSettings, undefined, extra);
   // Con formato ICO, la vista previa muestra su PNG (el .ico no se ve
   // igual en todos los navegadores).
   const previewBlob = result.previewBlob ?? result.blob;

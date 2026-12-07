@@ -277,6 +277,100 @@ export async function checkOutputSupport(format: OutputFormat, item?: ImageItem)
   }
 }
 
+function clamp255(v: number): number {
+  return v < 0 ? 0 : v > 255 ? 255 : v;
+}
+
+/**
+ * Pase de píxeles (mejora automática / temperatura / tinte) con
+ * getImageData/putImageData sobre el lienzo principal. No usa ctx.filter.
+ *
+ * Fórmulas (se aplican en este orden, por píxel):
+ * - Mejora automática: estiramiento por percentiles 1 y 99 por canal.
+ *   Se muestrean hasta ~200.000 píxeles (con stride) ignorando los de
+ *   alfa < 10; para cada canal, p1 = percentil 1 y p99 = percentil 99 de
+ *   la muestra. Cada valor v pasa a (v - p1) * 255 / (p99 - p1), con
+ *   clamp a 0..255. Si en un canal p1 == p99, ese canal no se toca.
+ * - Temperatura (-100..100): r += temp * 0.6; b -= temp * 0.6
+ *   (positivo = más cálido: más rojo, menos azul), con clamp 0..255.
+ * - Tinte (-100..100): g += tint * 0.6 (positivo = más verde),
+ *   con clamp 0..255.
+ */
+function applyPixelAdjustments(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  settings: EditorSettings,
+): void {
+  const adj = settings.adjustments;
+  const temp = Math.max(-100, Math.min(100, adj.temperature || 0));
+  const tint = Math.max(-100, Math.min(100, adj.tint || 0));
+  const doEnhance = adj.autoEnhance === true;
+  if (!doEnhance && temp === 0 && tint === 0) return;
+  if (width <= 0 || height <= 0) return;
+
+  const imageData = ctx.getImageData(0, 0, width, height);
+  const px = imageData.data;
+  const total = width * height;
+
+  // Percentiles 1 y 99 por canal (solo si hay mejora automática).
+  let rP1 = 0;
+  let rP99 = 0;
+  let gP1 = 0;
+  let gP99 = 0;
+  let bP1 = 0;
+  let bP99 = 0;
+  if (doEnhance) {
+    const stride = Math.max(1, Math.floor(total / 200_000));
+    const rVals: number[] = [];
+    const gVals: number[] = [];
+    const bVals: number[] = [];
+    for (let i = 0; i < total; i += stride) {
+      const o = i * 4;
+      if (px[o + 3] < 10) continue; // píxel casi transparente: no cuenta
+      rVals.push(px[o]);
+      gVals.push(px[o + 1]);
+      bVals.push(px[o + 2]);
+    }
+    const percentile = (vals: number[], p: number): number => {
+      if (vals.length === 0) return 0;
+      const sorted = [...vals].sort((a, b) => a - b);
+      return sorted[Math.floor(p * (sorted.length - 1))];
+    };
+    rP1 = percentile(rVals, 0.01);
+    rP99 = percentile(rVals, 0.99);
+    gP1 = percentile(gVals, 0.01);
+    gP99 = percentile(gVals, 0.99);
+    bP1 = percentile(bVals, 0.01);
+    bP99 = percentile(bVals, 0.99);
+  }
+
+  const tempDelta = temp * 0.6;
+  const tintDelta = tint * 0.6;
+  for (let i = 0; i < total; i++) {
+    const o = i * 4;
+    let r = px[o];
+    let g = px[o + 1];
+    let b = px[o + 2];
+    if (doEnhance) {
+      if (rP99 > rP1) r = ((r - rP1) * 255) / (rP99 - rP1);
+      if (gP99 > gP1) g = ((g - gP1) * 255) / (gP99 - gP1);
+      if (bP99 > bP1) b = ((b - bP1) * 255) / (bP99 - bP1);
+    }
+    if (temp !== 0) {
+      r += tempDelta;
+      b -= tempDelta;
+    }
+    if (tint !== 0) {
+      g += tintDelta;
+    }
+    px[o] = clamp255(Math.round(r));
+    px[o + 1] = clamp255(Math.round(g));
+    px[o + 2] = clamp255(Math.round(b));
+  }
+  ctx.putImageData(imageData, 0, 0);
+}
+
 /**
  * Procesa UNA imagen según la configuración.
  * Limitaciones reales de Canvas (no es un fallo de esta app):
@@ -295,6 +389,7 @@ export async function processImage(
   item: ImageItem,
   settings: EditorSettings,
   outputNameOverride?: string,
+  extra?: { watermarkLogo?: HTMLCanvasElement | HTMLImageElement | null },
 ): Promise<{ blob: Blob; name: string; width: number; height: number; format: OutputFormat; previewBlob?: Blob }> {
   // Quitar fondo fuerza PNG (JPG no admite transparencia). Con formato
   // «original», cada imagen conserva el formato de su archivo.
@@ -373,9 +468,40 @@ export async function processImage(
       ctx.fillRect(0, 0, width, height);
     }
 
-    // Marca de agua de texto (solo si está activada y hay texto).
+    // Pase de píxeles: mejora automática / temperatura / tinte, antes
+    // de la marca de agua (sobre el lienzo principal).
+    applyPixelAdjustments(ctx, width, height, settings);
+
+    // Marca de agua (texto o logo, solo si está activada).
     const wm = settings.watermark;
-    if (wm.enabled && wm.text.trim()) {
+    if (wm.enabled) {
+      if (wm.mode === "logo") {
+        // Logo: si no hay logo, no se dibuja nada (en silencio).
+        const logo = extra?.watermarkLogo ?? null;
+        if (logo) {
+          const logoW0 =
+            (logo as HTMLImageElement).naturalWidth || logo.width;
+          const logoH0 =
+            (logo as HTMLImageElement).naturalHeight || logo.height;
+          if (logoW0 > 0 && logoH0 > 0) {
+            const pad = 12;
+            const logoScale = Math.max(1, Math.min(100, wm.logoScale || 25));
+            const dw = Math.max(1, Math.round((width * logoScale) / 100));
+            const dh = Math.max(1, Math.round((dw * logoH0) / logoW0));
+            let x = pad;
+            let y = height - pad - dh;
+            if (wm.position === "sup-izq") { x = pad; y = pad; }
+            if (wm.position === "sup-der") { x = width - pad - dw; y = pad; }
+            if (wm.position === "inf-izq") { x = pad; y = height - pad - dh; }
+            if (wm.position === "inf-der") { x = width - pad - dw; y = height - pad - dh; }
+            if (wm.position === "centro") { x = Math.round((width - dw) / 2); y = Math.round((height - dh) / 2); }
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, Math.max(0, wm.opacity));
+            ctx.drawImage(logo, x, y, dw, dh);
+            ctx.restore();
+          }
+        }
+      } else if (wm.text.trim()) {
       const pad = 12;
       ctx.save();
       ctx.globalAlpha = Math.min(1, Math.max(0, wm.opacity));
@@ -394,6 +520,7 @@ export async function processImage(
       ctx.strokeText(wm.text, x, y);
       ctx.fillText(wm.text, x, y);
       ctx.restore();
+      }
     }
 
     // --- Post-proceso: fondo de color, encajar en cuadrado y marco ---
@@ -490,9 +617,40 @@ function fillBackground(source: HTMLCanvasElement, color: string): HTMLCanvasEle
 }
 
 /**
- * Encaja la imagen en un lienzo cuadrado, centrada y sin estirar: se
- * escala hacia abajo (nunca hacia arriba) y el resto es fondo difuminado
- * (la propia imagen estirada con desenfoque) o de color.
+ * Desplazamiento de la imagen dentro del lienzo cuadrado según la
+ * posición de 9 puntos: 0 = arriba/izquierda, 0.5 = centro,
+ * 1 = abajo/derecha, aplicado al hueco (s - d). Vale igual para
+ * «completa» (hueco positivo: la imagen es menor que el cuadrado) y
+ * para «llenar» (hueco negativo: la imagen cubre y sobra, se recorta
+ * el lado contrario al elegido).
+ */
+function fitSquareOffsets(
+  position: import("./types").FitSquarePosition,
+  s: number,
+  dw: number,
+  dh: number,
+): { dx: number; dy: number } {
+  let v: "sup" | "centro" | "inf" = "centro";
+  let h: "izq" | "centro" | "der" = "centro";
+  if (position !== "centro") {
+    const parts = position.split("-");
+    v = (parts[0] ?? "centro") as "sup" | "centro" | "inf";
+    h = (parts[1] ?? "centro") as "izq" | "centro" | "der";
+  }
+  const fx = h === "izq" ? 0 : h === "der" ? 1 : 0.5;
+  const fy = v === "sup" ? 0 : v === "inf" ? 1 : 0.5;
+  return { dx: Math.round((s - dw) * fx), dy: Math.round((s - dh) * fy) };
+}
+
+/**
+ * Encaja la imagen en un lienzo cuadrado, sin estirar.
+ * - «completa» (por defecto): se escala hacia abajo (nunca hacia
+ *   arriba) y se coloca según settings.fitSquare.position (por defecto
+ *   «centro», el comportamiento de siempre); el resto es fondo
+ *   difuminado (la propia imagen estirada con desenfoque) o de color.
+ * - «llenar»: escala con cover (el lado menor cubre el cuadrado) y
+ *   recorta el sobrante según position; el fondo blur/color se dibuja
+ *   igual (queda tapado por la imagen, que cubre todo el cuadrado).
  */
 function fitToSquare(source: HTMLCanvasElement, settings: EditorSettings): HTMLCanvasElement {
   const s = Math.max(1, Math.round(settings.fitSquare.size));
@@ -511,15 +669,91 @@ function fitToSquare(source: HTMLCanvasElement, settings: EditorSettings): HTMLC
     ctx.drawImage(source, 0, 0, source.width, source.height, 0, 0, s, s);
     ctx.restore();
   }
-  const scale = Math.min(1, s / Math.max(source.width, source.height));
-  const dw = Math.max(1, Math.round(source.width * scale));
-  const dh = Math.max(1, Math.round(source.height * scale));
-  ctx.drawImage(
-    source,
-    0, 0, source.width, source.height,
-    Math.round((s - dw) / 2), Math.round((s - dh) / 2), dw, dh,
-  );
+  if (fit.mode === "llenar") {
+    const scale = Math.max(s / source.width, s / source.height);
+    const dw = Math.max(1, Math.round(source.width * scale));
+    const dh = Math.max(1, Math.round(source.height * scale));
+    const { dx, dy } = fitSquareOffsets(fit.position, s, dw, dh);
+    ctx.drawImage(source, 0, 0, source.width, source.height, dx, dy, dw, dh);
+  } else {
+    const scale = Math.min(1, s / Math.max(source.width, source.height));
+    const dw = Math.max(1, Math.round(source.width * scale));
+    const dh = Math.max(1, Math.round(source.height * scale));
+    const { dx, dy } = fitSquareOffsets(fit.position, s, dw, dh);
+    ctx.drawImage(
+      source,
+      0, 0, source.width, source.height,
+      dx, dy, dw, dh,
+    );
+  }
   return canvas;
+}
+
+/**
+ * Pincel de desenfoque: desenfoca solo la zona pintada en la máscara.
+ * Convención igual que el borrado: blanco = desenfocar, negro =
+ * conservar. La máscara del borrado es negro opaco con trazos blancos
+ * opacos, así que su luminancia se convierte a alfa (blanco → opaco,
+ * negro → transparente) antes de componer: con destination-in sobre el
+ * lienzo difuminado solo queda la zona blanca, que se dibuja sobre una
+ * copia intacta de la fuente. Devuelve un lienzo nuevo.
+ */
+export function applyBlur(
+  source: HTMLCanvasElement,
+  mask: HTMLCanvasElement,
+  radius: number,
+): HTMLCanvasElement {
+  const width = source.width;
+  const height = source.height;
+  const result = document.createElement("canvas");
+  result.width = width;
+  result.height = height;
+  const resultCtx = result.getContext("2d");
+  if (!resultCtx) throw new Error("No se pudo crear el lienzo de dibujo en este navegador.");
+  resultCtx.drawImage(source, 0, 0);
+  if (width <= 0 || height <= 0 || radius <= 0) return result;
+
+  // Lienzo temporal con la fuente difuminada.
+  const blurred = document.createElement("canvas");
+  blurred.width = width;
+  blurred.height = height;
+  const blurredCtx = blurred.getContext("2d");
+  if (!blurredCtx) throw new Error("No se pudo crear el lienzo de dibujo en este navegador.");
+  blurredCtx.filter = `blur(${radius}px)`;
+  blurredCtx.drawImage(source, 0, 0);
+  blurredCtx.filter = "none";
+
+  // Máscara de alfa a partir de la luminancia de la máscara
+  // (blanco = desenfocar, negro = conservar), escalada al tamaño fuente.
+  const alphaMask = document.createElement("canvas");
+  alphaMask.width = width;
+  alphaMask.height = height;
+  const alphaCtx = alphaMask.getContext("2d", { willReadFrequently: true });
+  if (!alphaCtx) throw new Error("No se pudo crear el lienzo de dibujo en este navegador.");
+  alphaCtx.drawImage(mask, 0, 0, mask.width, mask.height, 0, 0, width, height);
+  const maskData = alphaCtx.getImageData(0, 0, width, height);
+  const mp = maskData.data;
+  for (let i = 0; i < width * height; i++) {
+    const o = i * 4;
+    const lum = mp[o]; // máscara en grises: R == G == B
+    mp[o] = 255;
+    mp[o + 1] = 255;
+    mp[o + 2] = 255;
+    mp[o + 3] = lum;
+  }
+  alphaCtx.putImageData(maskData, 0, 0);
+
+  // Solo la zona blanca del difuminado, sobre la copia intacta.
+  blurredCtx.globalCompositeOperation = "destination-in";
+  blurredCtx.drawImage(alphaMask, 0, 0);
+  resultCtx.drawImage(blurred, 0, 0);
+
+  // Liberar los lienzos temporales.
+  blurred.width = 0;
+  blurred.height = 0;
+  alphaMask.width = 0;
+  alphaMask.height = 0;
+  return result;
 }
 
 /** Marco y esquinas redondeadas sobre la imagen ya procesada. */

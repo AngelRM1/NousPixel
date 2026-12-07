@@ -41,6 +41,12 @@ export interface Adjustments {
   saturation: number; // 100 = neutro (0–200)
   grayscale: boolean; // false = neutro
   sepia: boolean; // false = neutro
+  /** Temperatura: -100 (frío, más azul) a +100 (cálido, más rojo). 0 = neutro. */
+  temperature: number;
+  /** Tinte: -100 (magenta) a +100 (verde). 0 = neutro. */
+  tint: number;
+  /** Mejora automática: estiramiento por percentiles (1–99) por canal. */
+  autoEnhance: boolean;
 }
 
 export type Rotation = 0 | 90 | 180 | 270;
@@ -58,10 +64,14 @@ export type WatermarkPosition =
 
 export interface WatermarkSettings {
   enabled: boolean; // false = neutro (sin marca)
+  /** "texto" = la marca es el texto; "logo" = una imagen subida en la sesión. */
+  mode: "texto" | "logo";
   text: string;
   opacity: number; // 0–1, por defecto 0.6
-  size: number; // px, por defecto 24
+  size: number; // px, por defecto 24 (solo modo texto)
   position: WatermarkPosition;
+  /** Escala del logo como % del ancho de la imagen (solo modo logo). */
+  logoScale: number;
 }
 
 export type SequenceType = "numerico" | "alfabetico" | "romano";
@@ -77,14 +87,30 @@ export interface RenameSettings {
   padDigits: 0 | 2 | 3 | 4;
 }
 
+/** Posición de la imagen dentro del lienzo cuadrado (9 puntos). */
+export type FitSquarePosition =
+  | "sup-izq"
+  | "sup-centro"
+  | "sup-der"
+  | "centro-izq"
+  | "centro"
+  | "centro-der"
+  | "inf-izq"
+  | "inf-centro"
+  | "inf-der";
+
 /** Encajar en un lienzo cuadrado (para redes sociales): la imagen queda
-    centrada, sin estirar, sobre un fondo difuminado o de color. */
+    sin estirar sobre un fondo difuminado o de color. «completa» (por
+    defecto) deja ver la imagen entera aunque quede pequeña; «llenar»
+    ocupa todo el cuadrado recortando bordes. */
 export interface FitSquareSettings {
   enabled: boolean;
   /** Lado del lienzo en px (la imagen se escala hacia abajo, nunca hacia arriba). */
   size: number;
   background: "blur" | "color";
   color: string;
+  mode: "completa" | "llenar";
+  position: FitSquarePosition;
 }
 
 /** Marco y esquinas redondeadas sobre la imagen ya procesada. */
@@ -95,6 +121,47 @@ export interface FrameSettings {
   width: number;
   /** Radio de las esquinas en px (0 = esquinas rectas). */
   radius: number;
+}
+
+/**
+ * Metadatos: qué campos se marcan como quitados y se ocultan del visor.
+ * VERDAD TÉCNICA: la salida del lienzo NUNCA lleva metadatos (Canvas
+ * regenera los píxeles), así que esto no conserva nada en el archivo de
+ * salida; solo controla las insignias y el visor por imagen.
+ */
+export type MetadataMode = "todos" | "elegir";
+export type MetadataScope = "todas" | "seleccionadas";
+export interface MetadataFieldSelection {
+  gps: boolean;
+  camera: boolean;
+  date: boolean;
+  other: boolean;
+}
+export interface MetadataSettings {
+  /** "todos" = quitar todos los campos; "elegir" = quitar solo los marcados. */
+  mode: MetadataMode;
+  /** Campos a quitar cuando mode === "elegir". */
+  fields: MetadataFieldSelection;
+  /** "todas" = el ajuste aplica a todas; "seleccionadas" = solo a las marcadas. */
+  scope: MetadataScope;
+}
+
+/** Metadatos leídos de una imagen (solo lectura, nunca se escriben en la salida). */
+export interface ImageMetaInfo {
+  format: string;
+  width: number;
+  height: number;
+  sizeBytes: number;
+  /** Fecha de la foto (EXIF DateTimeOriginal) si existe. */
+  date?: string | null;
+  /** Cámara (marca + modelo) si existe. */
+  camera?: string | null;
+  /** GPS si existe (se muestra con aviso de privacidad). */
+  gps?: { lat: number; lon: number } | null;
+  /** true si el archivo trae algún bloque EXIF. */
+  hasExif: boolean;
+  /** Otros campos EXIF legibles (etiqueta → valor). */
+  extra?: Record<string, string>;
 }
 
 export interface EditorSettings {
@@ -130,27 +197,29 @@ export interface EditorSettings {
   fitSquare: FitSquareSettings;
   frame: FrameSettings;
   rename: RenameSettings;
+  metadata: MetadataSettings;
 }
 
 export const DEFAULT_SETTINGS: EditorSettings = {
   format: "original",
   resize: { kind: "original" },
   compression: "ninguna",
-  adjustments: { brightness: 100, contrast: 100, saturation: 100, grayscale: false, sepia: false },
+  adjustments: { brightness: 100, contrast: 100, saturation: 100, grayscale: false, sepia: false, temperature: 0, tint: 0, autoEnhance: false },
   rotation: 0,
   straighten: 0,
   flipH: false,
   flipV: false,
   filter: "none",
   crop: "original",
-  watermark: { enabled: false, text: "", opacity: 0.6, size: 24, position: "inf-der" },
+  watermark: { enabled: false, mode: "texto", text: "", opacity: 0.6, size: 24, position: "inf-der", logoScale: 25 },
   backgroundColor: "#ffffff",
   removeBackground: false,
   bgFillColor: null,
   targetWeightKB: null,
-  fitSquare: { enabled: false, size: 1080, background: "blur", color: "#ffffff" },
+  fitSquare: { enabled: false, size: 1080, background: "blur", color: "#ffffff", mode: "completa", position: "centro" },
   frame: { enabled: false, color: "#ffffff", width: 8, radius: 0 },
   rename: { enabled: false, baseName: "", separator: "-", sequence: "numerico", start: "1", padDigits: 0 },
+  metadata: { mode: "todos", fields: { gps: true, camera: true, date: true, other: true }, scope: "todas" },
 };
 
 /**
@@ -207,6 +276,14 @@ export interface ImageItem {
    * proporción de recorte. null = sin recorte libre.
    */
   freeCrop?: { x: number; y: number; w: number; h: number } | null;
+  /**
+   * Alcance «Seleccionadas» de Metadatos: true = esta imagen entra en la
+   * limpieza de metadatos. Solo se usa cuando settings.metadata.scope es
+   * "seleccionadas".
+   */
+  metaSelected?: boolean;
+  /** Metadatos leídos del archivo (vía exifr, bajo demanda, solo lectura). */
+  metaInfo?: ImageMetaInfo | null;
 }
 
 export function formatBytes(bytes: number): string {

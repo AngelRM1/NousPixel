@@ -382,8 +382,9 @@ export default function Home() {
 
   const handleEraseEngineChange = useCallback((engine: EraseEngine) => {
     setEraseEngine(engine);
-    // LaMa IA se descarga al elegirla (pesa ~37 MB); OpenCV al abrir
-    // la sección. Si ya están listos, no se vuelve a descargar.
+    // El motor se descarga al elegirlo aquí (o al pulsar «Quitar»);
+    // abrir la sección ya no precarga nada (v1.7.5: el arranque de
+    // OpenCV congelaba la página). Si ya está listo, no se descarga.
     if (engine === "lama") void ensureLama().catch(() => {});
     else void ensureOpenCV().catch(() => {});
   }, []);

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Donations from "@/components/Donations";
+import BatchSummaryCard from "@/components/BatchSummaryCard";
 import ImagesPanelContent from "@/components/ImagesPanelContent";
 import PreviewPanel from "@/components/PreviewPanel";
 import SettingsPanelContent from "@/components/SettingsPanelContent";
@@ -840,6 +841,12 @@ export default function Home() {
     setNotice("Cancelando… se terminará la imagen actual y se conservará lo ya procesado.");
   }, []);
 
+  /** Dividir el lote: procesar solo las primeras imágenes que caben. */
+  const handleSplit = useCallback(() => {
+    setSplitConfirmed(true);
+    void startProcessing({ split: true });
+  }, [startProcessing]);
+
   const handleDownload = useCallback(async () => {
     try {
       await downloadResults(items);
@@ -873,7 +880,7 @@ export default function Home() {
         <div className="np-desktop-root relative min-h-0 flex-1">
         {/* Escenario central: la vista previa ocupa toda la pantalla */}
         <div
-          className={`absolute inset-0 transition-all duration-300 ${leftOpen ? "lg:pl-[364px]" : ""} ${rightOpen ? "lg:pr-[364px]" : ""}`}
+          className={`absolute inset-0 flex flex-col transition-all duration-300 ${leftOpen ? "lg:pl-[364px]" : ""} ${rightOpen ? "lg:pr-[364px]" : ""}`}
           onDragOver={(e) => {
             e.preventDefault();
           }}
@@ -884,6 +891,7 @@ export default function Home() {
             if (files.length > 0) void addFiles(files);
           }}
         >
+          <div className="min-h-0 flex-1">
           {items.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
               <span className="text-6xl" aria-hidden>
@@ -920,6 +928,16 @@ export default function Home() {
               onMaskChange={setEraseHasMask}
               onFreeCropChange={handleFreeCropChange}
             />
+          )}
+          </div>
+
+          {/* Resumen del lote al pie del preview (no en el panel de imágenes) */}
+          {items.length > 0 && !processing && (
+            <div className="max-h-[36vh] shrink-0 overflow-y-auto px-3 pb-3 sm:px-4">
+              <div className="mx-auto w-full max-w-3xl">
+                <BatchSummaryCard batchSummary={batchSummary} onSplit={handleSplit} />
+              </div>
+            </div>
           )}
         </div>
 
@@ -963,10 +981,7 @@ export default function Home() {
             onReorder={reorderItems}
             onPaste={handlePaste}
             onStart={() => void startProcessing()}
-            onSplit={() => {
-              setSplitConfirmed(true);
-              void startProcessing({ split: true });
-            }}
+            onSplit={handleSplit}
             onCancel={handleCancel}
             onDownload={handleDownload}
             onDownloadPdf={handleDownloadPdf}
@@ -1074,10 +1089,7 @@ export default function Home() {
                   onReorder={reorderItems}
                   onPaste={handlePaste}
                   onStart={() => void startProcessing()}
-                  onSplit={() => {
-                    setSplitConfirmed(true);
-                    void startProcessing({ split: true });
-                  }}
+                  onSplit={handleSplit}
                   onCancel={handleCancel}
                   onDownload={handleDownload}
                   onDownloadPdf={handleDownloadPdf}
@@ -1114,23 +1126,31 @@ export default function Home() {
                     después con tus ajustes en tiempo real.
                   </p>
                 ) : (
-                  <PreviewPanel
-                    items={items}
-                    selectedId={previewSelectedId}
-                    onSelect={setPreviewId}
-                    settings={settings}
-                    processing={processing}
-                    bare
-                    modelStatus={modelStatus}
-                    onRemove={removeItem}
-                    eraseActive={eraseActive}
-                    eraseMask={currentEraseMask}
-                    eraseMaskVersion={eraseMaskVersion}
-                    eraseBrushSize={eraseBrushSize}
-                    eraseMode={eraseMode}
-                    onMaskChange={setEraseHasMask}
-                    onFreeCropChange={handleFreeCropChange}
-                  />
+                  <>
+                    <PreviewPanel
+                      items={items}
+                      selectedId={previewSelectedId}
+                      onSelect={setPreviewId}
+                      settings={settings}
+                      processing={processing}
+                      bare
+                      modelStatus={modelStatus}
+                      onRemove={removeItem}
+                      eraseActive={eraseActive}
+                      eraseMask={currentEraseMask}
+                      eraseMaskVersion={eraseMaskVersion}
+                      eraseBrushSize={eraseBrushSize}
+                      eraseMode={eraseMode}
+                      onMaskChange={setEraseHasMask}
+                      onFreeCropChange={handleFreeCropChange}
+                    />
+                    {/* Resumen del lote al pie del preview */}
+                    {!processing && (
+                      <div className="px-4 pb-4">
+                        <BatchSummaryCard batchSummary={batchSummary} onSplit={handleSplit} />
+                      </div>
+                    )}
+                  </>
                 )}
               </MobileSection>
 

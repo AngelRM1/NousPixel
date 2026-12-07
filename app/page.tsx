@@ -7,6 +7,7 @@ import ImagesPanelContent from "@/components/ImagesPanelContent";
 import PreviewPanel from "@/components/PreviewPanel";
 import SettingsPanelContent from "@/components/SettingsPanelContent";
 import {
+  cancelModelDownload,
   ensureModel,
   subscribeModelStatus,
   type ModelStatus,
@@ -360,13 +361,16 @@ export default function Home() {
   useEffect(() => subscribeEraseStatus(setEraseStatus), []);
 
   // Al activar quitar fondo, empezar a descargar el modelo en segundo
-  // plano para que no espere al pulsar Iniciar.
+  // plano para que no espere al pulsar Iniciar. Al desactivar, cancelar
+  // la descarga en curso (v1.8.2): no gastar datos si ya no se quiere.
   useEffect(() => {
     if (settings.removeBackground) {
       ensureModel().catch(() => {
         // El error queda en modelStatus y se muestra en el aviso; el lote
         // lo reflejará por imagen sin detenerse.
       });
+    } else {
+      cancelModelDownload();
     }
     // Solo interesa el cambio del toggle.
     // eslint-disable-next-line react-hooks/exhaustive-deps

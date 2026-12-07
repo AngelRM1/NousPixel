@@ -42,7 +42,21 @@ desde sus fuentes oficiales.
    - Licencia: Apache License 2.0. Se permite el uso comercial con
      atribución; no se ha modificado el modelo.
 
-5. Otras dependencias (ver package.json)
+5. Metadatos: exifr
+   - Librería para leer EXIF (fecha, cámara, GPS) sin subir la imagen.
+   - Licencia: MIT License (https://github.com/MikeKovarik/exifr).
+   - Se carga de forma dinámica solo al abrir el visor de metadatos.
+
+6. Super-resolución (experimental): Real-ESRGAN x4plus fp16
+   - Fuente: https://huggingface.co/othytenk/realesrgan-x4plus
+     (archivo realesrgan_x4plus_fp16.onnx, ~34 MB). El modelo solo se
+     descarga al usar la super-resolución.
+   - Modelo: Real-ESRGAN, de Wang et al., "Real-ESRGAN: Training Real-World
+     Blind Super-Resolution with Pure Synthetic Data", ICCVW 2021.
+   - Licencia: BSD 3-Clause. Se permite el uso comercial con atribución;
+     no se ha modificado el modelo.
+
+7. Otras dependencias (ver package.json)
    - Next.js, React, Tailwind CSS, JSZip, jsPDF: licencias MIT (o
      Apache-2.0 en el caso de partes de Next.js). Todas permiten el uso
      comercial. jsPDF se carga de forma dinámica solo al pulsar

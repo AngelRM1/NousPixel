@@ -43,7 +43,7 @@ export default function ToggleSwitch({ checked, onChange, disabled, label, title
       title={title ?? label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 shrink-0 rounded-full transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600 disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`relative h-5 w-9 shrink-0 rounded-full transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-np-indigo disabled:cursor-not-allowed disabled:opacity-50 ${
         checked ? "np-switch-track-on" : "np-switch-track-off"
       }`}
     >

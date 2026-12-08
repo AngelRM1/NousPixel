@@ -15,10 +15,10 @@ interface Props {
 }
 
 const inputCls =
-  "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-cyan-500 focus:outline-none disabled:opacity-60";
+  "rounded-2xl border border-np-line bg-white px-3 py-2 text-sm text-np-ink focus:border-np-indigo focus:outline-none disabled:opacity-60";
 /** Select con flecha propia centrada (v1.7.4, ver .np-select en globals.css). */
 const selectCls = `${inputCls} np-select`;
-const labelCls = "mb-1 block text-sm font-semibold text-slate-700";
+const labelCls = "mb-1 block text-sm font-semibold text-np-body";
 
 export default function RenamePanel({ settings, onChange, disabled, previewNames, previewError }: Props) {
   const rename = settings.rename;
@@ -39,7 +39,7 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
       configured={rename.enabled}
       onReset={() => onChange({ ...settings, rename: { ...DEFAULT_SETTINGS.rename } })}
     >
-      <div className="flex items-start gap-2 text-sm text-slate-700">
+      <div className="flex items-start gap-2 text-sm text-np-body">
         <ToggleSwitch
           checked={rename.enabled}
           onChange={(enabled) => setRename({ enabled })}
@@ -48,7 +48,7 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
         />
         <span>
           <span className="text-xs whitespace-nowrap">Renombrar las imágenes procesadas</span>
-          <span className="block text-xs text-slate-500">
+          <span className="block text-xs text-np-muted">
             Desactivado por defecto: se conserva el nombre original de cada archivo.
           </span>
         </span>
@@ -71,7 +71,7 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
                 onChange={(e) => setRename({ baseName: e.target.value })}
               />
               {!rename.baseName.trim() && (
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-np-muted">
                   Si lo dejas vacío se usará «imagen» como base.
                 </p>
               )}
@@ -148,13 +148,13 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
           </div>
 
           {previewError ? (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700" role="alert">
+            <p className="rounded-2xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700" role="alert">
               ⚠️ {previewError} Se procesará con los nombres originales hasta que lo corrijas.
             </p>
           ) : previewNames.length > 0 ? (
-            <div className="rounded-lg bg-slate-100 px-3 py-2">
-              <p className="text-xs font-semibold text-slate-700">Vista previa:</p>
-              <ul className="mt-1 list-disc pl-5 text-xs text-slate-600">
+            <div className="rounded-2xl bg-np-bar px-3 py-2">
+              <p className="text-xs font-semibold text-np-body">Vista previa:</p>
+              <ul className="mt-1 list-disc pl-5 text-xs text-np-muted">
                 {previewNames.map((n) => (
                   <li key={n} className="font-mono break-all">
                     {n}

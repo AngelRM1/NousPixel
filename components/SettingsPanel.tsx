@@ -148,7 +148,7 @@ const CROPS: { value: CropRatio; label: string; short: string }[] = [
 ];
 
 const inputCls =
-  "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-cyan-500 focus:outline-none disabled:opacity-60";
+  "rounded-2xl border border-np-line bg-white px-3 py-2 text-sm text-np-ink focus:border-np-indigo focus:outline-none disabled:opacity-60";
 /** Botón de opción en una sola fila (v1.7.4–v1.7.5): ocupa su parte del
     ancho del contenedor. En v1.7.5 el texto baja a 11 px y las etiquetas
     se acortan (con el texto completo en el title): con text-xs las
@@ -163,15 +163,15 @@ const inputCls =
     Filtros) usan la variante compacta: 9 px + px-0 + gap-1 («Ninguno»
     mide 37,6 px a 9 px, con ~6 px de margen). */
 const optionBtnCls = (active: boolean, compact = false) =>
-  `min-w-0 flex-1 rounded-lg border ${compact ? "px-0 text-[9px]" : "px-0.5 text-[10px]"} py-2 leading-tight whitespace-nowrap transition ${
+  `min-w-0 flex-1 rounded-full border ${compact ? "px-0 text-[9px]" : "px-0.5 text-[10px]"} py-2 leading-tight whitespace-nowrap transition ${
     active
-      ? "border-cyan-600 bg-cyan-600 text-white"
-      : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
+      ? "border-np-indigo bg-np-indigo text-white"
+      : "border-np-line bg-white text-np-body hover:border-np-indigo"
   }`;
 /** Select con flecha propia centrada (v1.7.4): la flecha nativa quedaba
     descentrada; .np-select la dibuja en background-position right center. */
 const selectCls = `${inputCls} np-select`;
-const labelCls = "mb-1 block text-sm font-semibold text-slate-700";
+const labelCls = "mb-1 block text-sm font-semibold text-np-body";
 
 /** Botón «Por defecto»: devuelve una sección a su valor neutro (no tocar). */
 function ResetButton({ onReset, disabled }: { onReset: () => void; disabled?: boolean }) {
@@ -181,7 +181,7 @@ function ResetButton({ onReset, disabled }: { onReset: () => void; disabled?: bo
       onClick={onReset}
       disabled={disabled}
       title="Volver al valor por defecto: esta sección no tocará la imagen"
-      className="ml-2 shrink-0 rounded-lg px-2 py-0.5 text-xs font-bold text-cyan-700 hover:bg-cyan-50 disabled:opacity-50"
+      className="ml-2 shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-np-indigo hover:bg-np-lavender-soft disabled:opacity-50"
     >
       ↺ Por defecto
     </button>
@@ -193,7 +193,7 @@ function ResetButton({ onReset, disabled }: { onReset: () => void; disabled?: bo
     qué se va a aplicar y qué no. */
 function ConfiguredBadge() {
   return (
-    <span className="shrink-0 rounded-full bg-cyan-600 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-white">
+    <span className="shrink-0 rounded-full bg-np-indigo px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider whitespace-nowrap text-white">
       ● Configurado
     </span>
   );
@@ -232,27 +232,27 @@ export function Section({
   const [open, setOpen] = useState(false);
   return (
     <details
-      className={`mt-5 rounded-xl border px-3 py-3 ${
+      className={`mt-5 rounded-3xl border px-3 py-3 ${
         accent
           ? "np-active-border"
           : configured
-            ? "border-cyan-400 bg-cyan-50"
-            : "border-slate-200 bg-slate-50"
+            ? "border-np-indigo bg-np-lavender-soft"
+            : "border-np-line bg-np-bar"
       }`}
       onToggle={(e) => {
         setOpen(e.currentTarget.open);
         onToggle?.(e.currentTarget.open);
       }}
     >
-      <summary className="cursor-pointer list-none text-sm font-bold text-slate-800 [&::-webkit-details-marker]:hidden">
+      <summary className="cursor-pointer list-none text-sm font-bold text-np-ink [&::-webkit-details-marker]:hidden">
         <span className="flex items-center gap-2">
-          <span aria-hidden className="shrink-0 text-xs text-slate-500">
+          <span aria-hidden className="shrink-0 text-xs text-np-muted">
             {open ? "▾" : "▸"}
           </span>
-          <span>{title}</span>
+          <span className="np-label text-np-ink">{title}</span>
         </span>
         {hint && (
-          <span className="mt-0.5 block pl-5 text-xs font-normal text-slate-500">{hint}</span>
+          <span className="mt-0.5 block pl-5 text-xs font-normal text-np-muted">{hint}</span>
         )}
         {configured && (
           <span className="mt-1.5 flex items-center gap-2 pl-5">
@@ -274,7 +274,7 @@ export function Section({
                   }
                 }}
                 title="Volver al valor por defecto: esta sección no tocará la imagen"
-                className="shrink-0 rounded-lg px-2 py-0.5 text-xs font-bold whitespace-nowrap text-cyan-700 hover:bg-cyan-50 hover:underline"
+                className="shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider whitespace-nowrap text-np-indigo hover:bg-np-lavender-soft hover:underline"
               >
                 ↺ Por defecto
               </span>
@@ -367,7 +367,7 @@ export default function SettingsPanel({
         max={200}
         step={5}
         disabled={disabled}
-        className="w-full accent-cyan-600"
+        className="w-full accent-np-indigo"
         value={value}
         onChange={(e) => onChangeValue(Number(e.target.value))}
       />
@@ -375,9 +375,9 @@ export default function SettingsPanel({
   );
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <h2 className="text-lg font-bold text-slate-900">⚙️ Configuración</h2>
-      <p className="mt-1 text-xs text-slate-500">
+    <section className="rounded-3xl border border-np-line bg-np-panel p-5 shadow-soft">
+      <h2 className="np-label text-np-ink">⚙️ Configuración</h2>
+      <p className="mt-1 text-xs text-np-muted">
         Tus ajustes se guardan en este navegador y se restauran al volver. Las imágenes y
         las máscaras nunca se guardan.
       </p>
@@ -385,7 +385,7 @@ export default function SettingsPanel({
       {/* Presets de un toque: atajos que ajustan formato, resolución y
           compresión; las secciones opcionales no se tocan. */}
       <div className="mt-4">
-        <span className="text-sm font-semibold text-slate-700">⚡ Presets de un toque</span>
+        <span className="text-sm font-semibold text-np-body">⚡ Presets de un toque</span>
         {/* v1.8.1: sin break-words en estos botones — el detalle parte
             solo por los espacios, nunca a mitad de palabra. */}
         <div className="mt-1 flex gap-2">
@@ -396,14 +396,14 @@ export default function SettingsPanel({
               disabled={disabled}
               onClick={() => set(p.patch)}
               title={p.detail}
-              className="min-w-0 flex-1 rounded-lg border border-amber-300 bg-amber-50 px-1 py-2 text-xs leading-tight font-semibold text-amber-800 transition hover:border-amber-500 hover:bg-amber-100"
+              className="min-w-0 flex-1 rounded-full border border-np-lavender bg-np-lavender-soft px-1 py-2 text-xs leading-tight font-semibold text-np-indigo transition hover:border-np-indigo hover:bg-np-lavender-mid"
             >
               <span className="block">{p.label}</span>
-              <span className="block text-[11px] font-normal text-amber-700">{p.detail}</span>
+              <span className="block text-[11px] font-normal text-np-indigo/70">{p.detail}</span>
             </button>
           ))}
         </div>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-np-muted">
           Cada preset es un atajo: después puedes afinar cualquier ajuste a mano.
         </p>
         {/* Presets propios: guardan el ajuste actual de formato,
@@ -426,7 +426,7 @@ export default function SettingsPanel({
               setCustomPresetName("");
             }}
             title="Guardar el formato, la resolución y la compresión actuales como preset propio"
-            className="shrink-0 rounded-lg bg-cyan-600 px-3 py-2 text-xs font-bold text-white hover:bg-cyan-700 disabled:opacity-50"
+            className="shrink-0 np-btn-primary px-3 py-2 text-xs"
           >
             Guardar preset actual
           </button>
@@ -436,12 +436,12 @@ export default function SettingsPanel({
             {customPresets.map((p) => (
               <li
                 key={p.id}
-                className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5"
+                className="flex items-center gap-2 rounded-2xl border border-np-line bg-np-bar px-3 py-1.5"
               >
                 {/* v1.8.1: el nombre completo debe verse (antes truncate lo
                     dejaba en «Revisión …»): hasta dos líneas, parte solo
                     por los espacios, nunca a mitad de palabra. */}
-                <span className="min-w-0 flex-1 text-sm leading-snug font-semibold break-words text-slate-700 line-clamp-2">
+                <span className="min-w-0 flex-1 text-sm leading-snug font-semibold break-words text-np-body line-clamp-2">
                   {p.name}
                 </span>
                 <button
@@ -449,7 +449,7 @@ export default function SettingsPanel({
                   disabled={disabled}
                   onClick={() => onApplyCustomPreset?.(p)}
                   title={`Aplicar el preset «${p.name}» (formato, resolución y compresión)`}
-                  className="shrink-0 rounded-lg bg-cyan-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-cyan-700 disabled:opacity-50"
+                  className="shrink-0 np-btn-primary px-2.5 py-1 text-xs"
                 >
                   Aplicar
                 </button>
@@ -458,7 +458,7 @@ export default function SettingsPanel({
                   disabled={disabled}
                   onClick={() => onDeleteCustomPreset?.(p.id)}
                   title={`Eliminar el preset «${p.name}»`}
-                  className="shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                  className="shrink-0 rounded-full px-2.5 py-1 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
                 >
                   Eliminar
                 </button>
@@ -471,7 +471,7 @@ export default function SettingsPanel({
       {/* Formato */}
       <div className="mt-4">
         <div className="mb-1 flex items-center">
-          <label className="text-sm font-semibold text-slate-700" htmlFor="formato">
+          <label className="text-sm font-semibold text-np-body" htmlFor="formato">
             Formato de salida
           </label>
           {formatConfigured && <ConfiguredBadge />}
@@ -490,29 +490,29 @@ export default function SettingsPanel({
             </option>
           ))}
         </select>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-np-muted">
           {FORMATS.find((f) => f.value === settings.format)?.note}
         </p>
         {settings.format === "original" && (
-          <p className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
+          <p className="mt-2 rounded-2xl bg-np-bar px-3 py-2 text-xs text-np-muted">
             Si alguna imagen de entrada es GIF, dará error al procesar (Canvas no genera
             GIF). Elige PNG o WebP en ese caso.
           </p>
         )}
         {settings.format === "gif" && (
-          <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+          <p className="mt-2 rounded-2xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
             Si alguna imagen de entrada es GIF, dará error al procesar (Canvas no genera
             GIF). Elige PNG o WebP en ese caso.
           </p>
         )}
         {settings.format === "avif" && (
-          <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+          <p className="mt-2 rounded-2xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
             ⚠️ AVIF depende del navegador: en navegadores sin soporte de exportación, esa
             imagen dará error. WebP es la alternativa segura.
           </p>
         )}
         {settings.format === "png" && (
-          <p className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
+          <p className="mt-2 rounded-2xl bg-np-bar px-3 py-2 text-xs text-np-muted">
             PNG es sin pérdida: el nivel de compresión no cambia su calidad, solo el tamaño
             por la resolución.
           </p>
@@ -522,7 +522,7 @@ export default function SettingsPanel({
       {/* Resolución */}
       <div className="mt-5">
         <div className="mb-1 flex items-center">
-          <span className="text-sm font-semibold text-slate-700">Resolución</span>
+          <span className="text-sm font-semibold text-np-body">Resolución</span>
           {resizeConfigured && <ConfiguredBadge />}
           <ResetButton onReset={() => set({ resize: { kind: "original" } })} disabled={disabled} />
         </div>
@@ -627,7 +627,7 @@ export default function SettingsPanel({
             />
           </div>
         </div>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-np-muted">
           Si solo indicas un lado, el otro se calcula manteniendo la proporción original.
         </p>
       </div>
@@ -635,7 +635,7 @@ export default function SettingsPanel({
       {/* Compresión */}
       <div className="mt-5">
         <div className="mb-1 flex items-center">
-          <span className="text-sm font-semibold text-slate-700">Compresión</span>
+          <span className="text-sm font-semibold text-np-body">Compresión</span>
           {compressionConfigured && <ConfiguredBadge />}
           <ResetButton onReset={() => set({ compression: "ninguna" })} disabled={disabled} />
         </div>
@@ -665,12 +665,12 @@ export default function SettingsPanel({
           ))}
         </div>
         {settings.compression === "ninguna" ? (
-          <p className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
+          <p className="mt-2 rounded-2xl bg-np-bar px-3 py-2 text-xs text-np-muted">
             Sin compresión: la calidad no se reduce (solo cambian el formato y la
             resolución que elijas).
           </p>
         ) : (
-          <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+          <p className="mt-2 rounded-2xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
             ⚠️ La compresión con pérdida reduce la calidad de forma irreversible. Guarda siempre
             una copia de tus imágenes originales.
           </p>
@@ -680,11 +680,11 @@ export default function SettingsPanel({
       {/* Peso objetivo */}
       <div className="mt-5">
         <div className="mb-1 flex items-center">
-          <span className="text-sm font-semibold text-slate-700">🎯 Peso objetivo</span>
+          <span className="text-sm font-semibold text-np-body">🎯 Peso objetivo</span>
           {targetWeightConfigured && <ConfiguredBadge />}
           <ResetButton onReset={() => set({ targetWeightKB: null })} disabled={disabled} />
         </div>
-        <label className="flex items-start gap-2 text-sm text-slate-700">
+        <label className="flex items-start gap-2 text-sm text-np-body">
           <input
             type="checkbox"
             disabled={disabled}
@@ -692,7 +692,7 @@ export default function SettingsPanel({
             onChange={(e) =>
               set({ targetWeightKB: e.target.checked ? 500 : null })
             }
-            className="mt-0.5 accent-cyan-600"
+            className="mt-0.5 accent-np-indigo"
           />
           <span>
             Que cada imagen pese menos de
@@ -709,7 +709,7 @@ export default function SettingsPanel({
               aria-label="Peso objetivo en KB"
             />
             KB
-            <span className="block text-xs text-slate-500">
+            <span className="block text-xs text-np-muted">
               Busca sola la calidad que cumpla el peso (hasta 7 intentos por imagen).
               Solo para formatos con pérdida (WebP, JPG, AVIF): PNG es sin pérdida y no
               se puede ajustar por calidad. Si ni con la calidad mínima cabe, se usa la
@@ -743,12 +743,12 @@ export default function SettingsPanel({
               max={100}
               step={1}
               disabled={disabled}
-              className="w-full accent-cyan-600"
+              className="w-full accent-np-indigo"
               value={adj.temperature}
               onChange={(e) => set({ adjustments: { ...adj, temperature: Number(e.target.value) } })}
               aria-label="Temperatura de color"
             />
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-np-muted">
               0 es neutro: valores negativos enfrían (más azul) y positivos calientan (más rojo).
             </p>
           </div>
@@ -762,48 +762,48 @@ export default function SettingsPanel({
               max={100}
               step={1}
               disabled={disabled}
-              className="w-full accent-cyan-600"
+              className="w-full accent-np-indigo"
               value={adj.tint}
               onChange={(e) => set({ adjustments: { ...adj, tint: Number(e.target.value) } })}
               aria-label="Tinte de color"
             />
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-np-muted">
               0 es neutro: valores negativos tiran a magenta y positivos a verde.
             </p>
           </div>
-          <label className="flex items-start gap-2 text-sm text-slate-700">
+          <label className="flex items-start gap-2 text-sm text-np-body">
             <input
               type="checkbox"
               disabled={disabled}
               checked={adj.autoEnhance}
               onChange={(e) => set({ adjustments: { ...adj, autoEnhance: e.target.checked } })}
-              className="mt-0.5 accent-cyan-600"
+              className="mt-0.5 accent-np-indigo"
             />
             <span>
               Mejora automática
-              <span className="block text-xs text-slate-500">
+              <span className="block text-xs text-np-muted">
                 Estira el contraste por percentiles; no toca nada más.
               </span>
             </span>
           </label>
           <div className="flex flex-wrap gap-4">
-            <label className="flex items-center gap-2 text-sm text-slate-700">
+            <label className="flex items-center gap-2 text-sm text-np-body">
               <input
                 type="checkbox"
                 disabled={disabled}
                 checked={adj.grayscale}
                 onChange={(e) => set({ adjustments: { ...adj, grayscale: e.target.checked } })}
-                className="accent-cyan-600"
+                className="accent-np-indigo"
               />
               Escala de grises
             </label>
-            <label className="flex items-center gap-2 text-sm text-slate-700">
+            <label className="flex items-center gap-2 text-sm text-np-body">
               <input
                 type="checkbox"
                 disabled={disabled}
                 checked={adj.sepia}
                 onChange={(e) => set({ adjustments: { ...adj, sepia: e.target.checked } })}
-                className="accent-cyan-600"
+                className="accent-np-indigo"
               />
               Sepia
             </label>
@@ -815,7 +815,7 @@ export default function SettingsPanel({
               set({ adjustments: { brightness: 100, contrast: 100, saturation: 100, grayscale: false, sepia: false, temperature: 0, tint: 0, autoEnhance: false } })
             }
             title="Volver los ajustes a brillo, contraste y saturación al 100 %, temperatura y tinte a 0, sin mejora automática, escala de grises ni sepia"
-            className="text-xs font-semibold text-cyan-700 hover:underline"
+            className="text-xs font-semibold text-np-indigo hover:underline"
           >
             Restablecer ajustes
           </button>
@@ -838,12 +838,12 @@ export default function SettingsPanel({
             max={45}
             step={1}
             disabled={disabled}
-            className="w-full accent-cyan-600"
+            className="w-full accent-np-indigo"
             value={settings.straighten}
             onChange={(e) => set({ straighten: Number(e.target.value) })}
             aria-label="Enderezar en grados"
           />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-np-muted">
             Giro fino para fotos torcidas (−45° a +45°): se suma a la rotación de 90°.
           </p>
         </div>
@@ -862,23 +862,23 @@ export default function SettingsPanel({
           ))}
         </div>
         <div className="mt-3 flex flex-wrap gap-4">
-          <label className="flex items-center gap-2 text-sm text-slate-700">
+          <label className="flex items-center gap-2 text-sm text-np-body">
             <input
               type="checkbox"
               disabled={disabled}
               checked={settings.flipH}
               onChange={(e) => set({ flipH: e.target.checked })}
-              className="accent-cyan-600"
+              className="accent-np-indigo"
             />
             Voltear horizontal
           </label>
-          <label className="flex items-center gap-2 text-sm text-slate-700">
+          <label className="flex items-center gap-2 text-sm text-np-body">
             <input
               type="checkbox"
               disabled={disabled}
               checked={settings.flipV}
               onChange={(e) => set({ flipV: e.target.checked })}
-              className="accent-cyan-600"
+              className="accent-np-indigo"
             />
             Voltear vertical
           </label>
@@ -929,12 +929,12 @@ export default function SettingsPanel({
             </button>
           ))}
         </div>
-        <p className="mt-2 text-xs text-slate-500">
+        <p className="mt-2 text-xs text-np-muted">
           El recorte es centrado: se quita lo que sobra de los bordes para lograr la proporción.
           Con una proporción elegida, usa «Mover» en la vista previa para desplazar la zona
           de recorte sin cambiar la proporción.
         </p>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-np-muted">
           ✂️ Recorte libre: en la vista previa, activa «Recorte libre» y arrastra con el
           ratón o el dedo sobre la imagen para recortar justo esa zona (por imagen, tiene
           prioridad sobre la proporción).
@@ -948,7 +948,7 @@ export default function SettingsPanel({
         configured={fitSquareConfigured}
         onReset={() => set({ fitSquare: { enabled: false, size: 1080, background: "blur", color: "#ffffff", mode: "completa", position: "centro" } })}
       >
-        <div className="flex items-start gap-2 text-sm text-slate-700">
+        <div className="flex items-start gap-2 text-sm text-np-body">
           <ToggleSwitch
             checked={settings.fitSquare.enabled}
             onChange={(enabled) =>
@@ -959,7 +959,7 @@ export default function SettingsPanel({
           />
           <span>
             <span className="text-xs whitespace-nowrap">Encajar en un lienzo cuadrado</span>
-            <span className="block text-xs text-slate-500">
+            <span className="block text-xs text-np-muted">
               Para redes sociales: la imagen queda centrada, sin estirar, en un cuadrado
               (se escala hacia abajo, nunca hacia arriba).
             </span>
@@ -1010,7 +1010,7 @@ export default function SettingsPanel({
                   <input
                     type="color"
                     disabled={disabled}
-                    className="h-10 w-14 cursor-pointer rounded border border-slate-300 bg-white"
+                    className="h-10 w-14 cursor-pointer rounded-2xl border border-np-line bg-white"
                     value={settings.fitSquare.color}
                     onChange={(e) =>
                       set({ fitSquare: { ...settings.fitSquare, color: e.target.value } })
@@ -1022,27 +1022,27 @@ export default function SettingsPanel({
             </div>
             <div role="radiogroup" aria-label="Modo de encaje en el cuadrado">
               <span className={labelCls}>Modo</span>
-              <label className="flex items-start gap-2 text-sm text-slate-700">
+              <label className="flex items-start gap-2 text-sm text-np-body">
                 <input
                   type="radio"
                   name="fit-square-mode"
                   disabled={disabled}
                   checked={settings.fitSquare.mode === "completa"}
                   onChange={() => set({ fitSquare: { ...settings.fitSquare, mode: "completa" } })}
-                  className="mt-0.5 accent-cyan-600"
+                  className="mt-0.5 accent-np-indigo"
                 />
                 <span>
                   Completa (se ve entera, puede quedar pequeña)
                 </span>
               </label>
-              <label className="mt-1 flex items-start gap-2 text-sm text-slate-700">
+              <label className="mt-1 flex items-start gap-2 text-sm text-np-body">
                 <input
                   type="radio"
                   name="fit-square-mode"
                   disabled={disabled}
                   checked={settings.fitSquare.mode === "llenar"}
                   onChange={() => set({ fitSquare: { ...settings.fitSquare, mode: "llenar" } })}
-                  className="mt-0.5 accent-cyan-600"
+                  className="mt-0.5 accent-np-indigo"
                 />
                 <span>
                   Llenar (ocupa todo el cuadrado, recorta bordes)
@@ -1073,17 +1073,17 @@ export default function SettingsPanel({
                     title={title}
                     aria-label={`Posición: ${title}`}
                     aria-pressed={settings.fitSquare.position === value}
-                    className={`flex h-9 items-center justify-center rounded-lg border text-base transition ${
+                    className={`flex h-9 items-center justify-center rounded-full border text-base transition ${
                       settings.fitSquare.position === value
-                        ? "border-cyan-600 bg-cyan-600 text-white"
-                        : "border-slate-300 bg-white text-slate-700 hover:border-cyan-500"
+                        ? "border-np-indigo bg-np-indigo text-white"
+                        : "border-np-line bg-white text-np-body hover:border-np-indigo"
                     }`}
                   >
                     {glyph}
                   </button>
                 ))}
               </div>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-np-muted">
                 Dónde queda la imagen dentro del cuadrado (solo importa si sobra espacio
                 o si el modo Llenar recorta bordes).
               </p>
@@ -1107,31 +1107,31 @@ export default function SettingsPanel({
             disabled={disabled}
             label="Añadir marca de agua"
           />
-          <span className="text-xs font-semibold whitespace-nowrap text-slate-700">Añadir marca de agua</span>
+          <span className="text-xs font-semibold whitespace-nowrap text-np-body">Añadir marca de agua</span>
         </div>
         {wm.enabled && (
           <div className="mt-3 space-y-3">
             <div role="radiogroup" aria-label="Tipo de marca de agua">
               <span className={labelCls}>Tipo de marca</span>
-              <label className="flex items-center gap-2 text-sm text-slate-700">
+              <label className="flex items-center gap-2 text-sm text-np-body">
                 <input
                   type="radio"
                   name="watermark-mode"
                   disabled={disabled}
                   checked={wm.mode === "texto"}
                   onChange={() => set({ watermark: { ...wm, mode: "texto" } })}
-                  className="accent-cyan-600"
+                  className="accent-np-indigo"
                 />
                 Texto
               </label>
-              <label className="mt-1 flex items-center gap-2 text-sm text-slate-700">
+              <label className="mt-1 flex items-center gap-2 text-sm text-np-body">
                 <input
                   type="radio"
                   name="watermark-mode"
                   disabled={disabled}
                   checked={wm.mode === "logo"}
                   onChange={() => set({ watermark: { ...wm, mode: "logo" } })}
-                  className="accent-cyan-600"
+                  className="accent-np-indigo"
                 />
                 Logo (imagen)
               </label>
@@ -1172,7 +1172,7 @@ export default function SettingsPanel({
                   onClick={() => logoInputRef.current?.click()}
                   disabled={disabled}
                   title="Elegir una imagen como logo"
-                  className="mt-1 w-full cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:border-cyan-500 hover:text-cyan-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="mt-1 w-full cursor-pointer np-btn-secondary disabled:cursor-not-allowed"
                 >
                   Subir imagen
                 </button>
@@ -1182,9 +1182,9 @@ export default function SettingsPanel({
                     <img
                       src={watermarkLogo.url}
                       alt="Logo de la marca de agua"
-                      className="h-12 w-12 rounded-lg border border-slate-300 bg-white object-contain"
+                      className="h-12 w-12 rounded-2xl border border-np-line bg-white object-contain"
                     />
-                    <span className="min-w-0 flex-1 truncate text-sm text-slate-700">
+                    <span className="min-w-0 flex-1 truncate text-sm text-np-body">
                       {watermarkLogo.name}
                     </span>
                     <button
@@ -1195,13 +1195,13 @@ export default function SettingsPanel({
                         if (logoInputRef.current) logoInputRef.current.value = "";
                       }}
                       title="Quitar el logo cargado"
-                      className="shrink-0 rounded-lg px-2 py-1 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      className="shrink-0 rounded-full px-2 py-1 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
                     >
                       Quitar logo
                     </button>
                   </div>
                 ) : (
-                  <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                  <p className="mt-2 rounded-2xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
                     ⚠️ Sube un logo para ver la marca de agua.
                   </p>
                 )}
@@ -1215,14 +1215,14 @@ export default function SettingsPanel({
                     max={80}
                     step={1}
                     disabled={disabled}
-                    className="w-full accent-cyan-600"
+                    className="w-full accent-np-indigo"
                     value={wm.logoScale}
                     onChange={(e) =>
                       set({ watermark: { ...wm, logoScale: Number(e.target.value) } })
                     }
                     aria-label="Escala del logo como porcentaje del ancho de la imagen"
                   />
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-np-muted">
                     Tamaño del logo como % del ancho de la imagen.
                   </p>
                 </div>
@@ -1239,7 +1239,7 @@ export default function SettingsPanel({
                   max={100}
                   step={5}
                   disabled={disabled}
-                  className="w-full accent-cyan-600"
+                  className="w-full accent-np-indigo"
                   value={Math.round(wm.opacity * 100)}
                   onChange={(e) =>
                     set({ watermark: { ...wm, opacity: Number(e.target.value) / 100 } })
@@ -1282,7 +1282,7 @@ export default function SettingsPanel({
                 <option value="centro">Centro</option>
               </select>
               {(wm.grid?.enabled ?? false) && (
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-np-muted">
                   Con la rejilla activada, la posición única no se usa: la marca se
                   centra en cada celda.
                 </p>
@@ -1291,7 +1291,7 @@ export default function SettingsPanel({
             {/* Rejilla (v1.8.3): repetir el texto o el logo en N columnas
                 por N filas sobre toda la imagen. */}
             <div className="mt-3">
-              <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-np-body">
                 <input
                   type="checkbox"
                   checked={wm.grid?.enabled ?? false}
@@ -1304,7 +1304,7 @@ export default function SettingsPanel({
                       },
                     })
                   }
-                  className="h-4 w-4 accent-cyan-600"
+                  className="h-4 w-4 accent-np-indigo"
                 />
                 Repetir en rejilla
               </label>
@@ -1358,7 +1358,7 @@ export default function SettingsPanel({
                   </div>
                 </div>
               )}
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-np-muted">
                 Repite la marca en N columnas por N filas sobre toda la imagen
                 (en rejilla, la escala del logo es % del ancho de cada celda).
               </p>
@@ -1384,31 +1384,31 @@ export default function SettingsPanel({
           })
         }
       >
-        <p className="text-sm text-slate-700">
+        <p className="text-sm text-np-body">
           La salida nunca lleva metadatos: el lienzo regenera los píxeles sin copiar los
           datos de la cámara. Aquí eliges qué campos se marcan como quitados y se ocultan
           del visor por imagen.
         </p>
         <div className="mt-3 space-y-2" role="radiogroup" aria-label="Campos de metadatos a quitar">
-          <label className="flex items-start gap-2 text-sm text-slate-700">
+          <label className="flex items-start gap-2 text-sm text-np-body">
             <input
               type="radio"
               name="metadata-mode"
               disabled={disabled}
               checked={meta.mode === "todos"}
               onChange={() => set({ metadata: { ...meta, mode: "todos" } })}
-              className="mt-0.5 accent-cyan-600"
+              className="mt-0.5 accent-np-indigo"
             />
             <span>Quitar todos</span>
           </label>
-          <label className="flex items-start gap-2 text-sm text-slate-700">
+          <label className="flex items-start gap-2 text-sm text-np-body">
             <input
               type="radio"
               name="metadata-mode"
               disabled={disabled}
               checked={meta.mode === "elegir"}
               onChange={() => set({ metadata: { ...meta, mode: "elegir" } })}
-              className="mt-0.5 accent-cyan-600"
+              className="mt-0.5 accent-np-indigo"
             />
             <span>Elegir campos</span>
           </label>
@@ -1423,7 +1423,7 @@ export default function SettingsPanel({
                 ["other", "Otros"],
               ] as ["gps" | "camera" | "date" | "other", string][]
             ).map(([key, label]) => (
-              <label key={key} className="flex items-center gap-2 text-sm text-slate-700">
+              <label key={key} className="flex items-center gap-2 text-sm text-np-body">
                 <input
                   type="checkbox"
                   disabled={disabled}
@@ -1431,7 +1431,7 @@ export default function SettingsPanel({
                   onChange={(e) =>
                     set({ metadata: { ...meta, fields: { ...meta.fields, [key]: e.target.checked } } })
                   }
-                  className="accent-cyan-600"
+                  className="accent-np-indigo"
                 />
                 {label}
               </label>
@@ -1439,16 +1439,16 @@ export default function SettingsPanel({
           </div>
         )}
         {/* Divisor entre el modo de limpieza y el alcance (v1.8.3). */}
-        <hr className="my-4 border-slate-200" />
+        <hr className="my-4 border-np-line" />
         <div className="mt-3 space-y-2" role="radiogroup" aria-label="Alcance de la limpieza de metadatos">
-          <label className="flex items-start gap-2 text-sm text-slate-700">
+          <label className="flex items-start gap-2 text-sm text-np-body">
             <input
               type="radio"
               name="metadata-scope"
               disabled={disabled}
               checked={meta.scope === "todas"}
               onChange={() => set({ metadata: { ...meta, scope: "todas" } })}
-              className="mt-0.5 accent-cyan-600"
+              className="mt-0.5 accent-np-indigo"
             />
             <span>Todas las imágenes</span>
           </label>
@@ -1459,7 +1459,7 @@ export default function SettingsPanel({
               aunque el clic no llegue al input). Un doble disparo solo
               reinicia el pulso de 2,8 s. */}
           <label
-            className="flex items-start gap-2 text-sm text-slate-700"
+            className="flex items-start gap-2 text-sm text-np-body"
             onClick={() => onMetaScopePulse?.()}
             onKeyDown={(e) => {
               // v1.8.8: Espacio/Intro en un radio ya marcado no dispara
@@ -1486,11 +1486,11 @@ export default function SettingsPanel({
                 onMetaScopePulse?.();
               }}
               onClick={() => onMetaScopePulse?.()}
-              className="mt-0.5 accent-cyan-600"
+              className="mt-0.5 accent-np-indigo"
             />
             <span>
               Solo seleccionadas ({scopeSelectedCount})
-              <span className="block text-xs text-slate-500">
+              <span className="block text-xs text-np-muted">
                 Solo las imágenes marcadas en la lista entran en la limpieza.
               </span>
             </span>
@@ -1505,7 +1505,7 @@ export default function SettingsPanel({
         configured={frameConfigured}
         onReset={() => set({ frame: { enabled: false, color: "#ffffff", width: 8, radius: 0 } })}
       >
-        <div className="flex items-start gap-2 text-sm text-slate-700">
+        <div className="flex items-start gap-2 text-sm text-np-body">
           <ToggleSwitch
             checked={settings.frame.enabled}
             onChange={(enabled) => set({ frame: { ...settings.frame, enabled } })}
@@ -1514,7 +1514,7 @@ export default function SettingsPanel({
           />
           <span>
             <span className="text-xs whitespace-nowrap">Añadir marco y esquinas redondeadas</span>
-            <span className="block text-xs text-slate-500">
+            <span className="block text-xs text-np-muted">
               Se aplica al final, sobre la imagen ya procesada.
             </span>
           </span>
@@ -1530,11 +1530,11 @@ export default function SettingsPanel({
                   id="marco-color"
                   type="color"
                   disabled={disabled}
-                  className="h-10 w-14 cursor-pointer rounded border border-slate-300 bg-white"
+                  className="h-10 w-14 cursor-pointer rounded-2xl border border-np-line bg-white"
                   value={settings.frame.color}
                   onChange={(e) => set({ frame: { ...settings.frame, color: e.target.value } })}
                 />
-                <span className="text-sm text-slate-600">{settings.frame.color}</span>
+                <span className="text-sm text-np-muted">{settings.frame.color}</span>
               </div>
             </div>
             <div>
@@ -1547,7 +1547,7 @@ export default function SettingsPanel({
                 max={50}
                 step={1}
                 disabled={disabled}
-                className="w-full accent-cyan-600"
+                className="w-full accent-np-indigo"
                 value={settings.frame.width}
                 onChange={(e) => set({ frame: { ...settings.frame, width: Number(e.target.value) } })}
               />
@@ -1562,7 +1562,7 @@ export default function SettingsPanel({
                 max={100}
                 step={1}
                 disabled={disabled}
-                className="w-full accent-cyan-600"
+                className="w-full accent-np-indigo"
                 value={settings.frame.radius}
                 onChange={(e) => set({ frame: { ...settings.frame, radius: Number(e.target.value) } })}
               />
@@ -1585,11 +1585,11 @@ export default function SettingsPanel({
             id="fondo-jpg"
             type="color"
             disabled={disabled}
-            className="h-10 w-14 cursor-pointer rounded border border-slate-300 bg-white"
+            className="h-10 w-14 cursor-pointer rounded-2xl border border-np-line bg-white"
             value={settings.backgroundColor}
             onChange={(e) => set({ backgroundColor: e.target.value })}
           />
-          <span className="text-sm text-slate-600">{settings.backgroundColor}</span>
+          <span className="text-sm text-np-muted">{settings.backgroundColor}</span>
         </div>
       </Section>
 
@@ -1605,7 +1605,7 @@ export default function SettingsPanel({
         accent={settings.removeBackground && processing}
         onReset={() => set({ removeBackground: false, bgFillColor: null })}
       >
-        <div className="flex items-start gap-2 text-sm text-slate-700">
+        <div className="flex items-start gap-2 text-sm text-np-body">
           <ToggleSwitch
             checked={settings.removeBackground}
             onChange={(checked) => set({ removeBackground: checked })}
@@ -1624,14 +1624,14 @@ export default function SettingsPanel({
                 ★
               </span>
             </span>
-            <span className="block text-xs text-slate-500">
+            <span className="block text-xs text-np-muted">
               La IA detecta el sujeto y quita el fondo en tu navegador, sin subir la
               imagen. La primera vez descarga el modelo (~44 MB) y queda guardado en
               tu navegador.
             </span>
           </span>
         </div>
-        <p className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
+        <p className="mt-2 rounded-2xl bg-np-bar px-3 py-2 text-xs text-np-muted">
           🔒 Privacidad: las imágenes resultantes nunca incluyen metadatos (EXIF, GPS,
           etc.) porque se regeneran desde cero en tu navegador. La orientación de las
           fotos verticales del móvil se respeta al leerlas.
@@ -1662,7 +1662,7 @@ export default function SettingsPanel({
             <input
               type="color"
               disabled={disabled}
-              className="mt-2 h-10 w-14 cursor-pointer rounded border border-slate-300 bg-white"
+              className="mt-2 h-10 w-14 cursor-pointer rounded-2xl border border-np-line bg-white"
               value={settings.bgFillColor}
               onChange={(e) => set({ bgFillColor: e.target.value })}
               aria-label="Color de relleno del fondo"
@@ -1677,12 +1677,12 @@ export default function SettingsPanel({
             modelStatus.state === "ready" ||
             modelStatus.state === "error") && (
             <div
-              className={`mt-3 rounded-xl px-4 py-3 text-sm font-medium ${
+              className={`mt-3 rounded-2xl px-4 py-3 text-sm font-medium ${
                 modelStatus.state === "error"
                   ? "bg-red-50 text-red-800"
                   : modelStatus.state === "ready"
                     ? "bg-emerald-50 text-emerald-800"
-                    : "bg-cyan-50 text-cyan-800"
+                    : "bg-np-lavender-soft text-np-indigo"
               }`}
               role="status"
             >
@@ -1693,9 +1693,9 @@ export default function SettingsPanel({
                     Cargando herramientas de procesado de imágenes con IA…{" "}
                     {modelStatus.progress} %
                   </p>
-                  <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-cyan-100">
+                  <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-np-lavender-mid">
                     <div
-                      className="h-full rounded-full bg-cyan-600 transition-all"
+                      className="h-full rounded-full bg-np-indigo transition-all"
                       style={{ width: `${modelStatus.progress}%` }}
                     />
                   </div>
@@ -1719,7 +1719,7 @@ export default function SettingsPanel({
                     ensureModel().catch(() => {});
                   }}
                   title="Reintentar la descarga del modelo de quitar fondo"
-                  className="mt-2 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700"
+                  className="mt-2 rounded-full bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700"
                 >
                   ↻ Reintentar descarga
                 </button>
@@ -1734,7 +1734,7 @@ export default function SettingsPanel({
           </div>
         )}
         {settings.removeBackground && settings.format === "jpeg" && (
-          <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+          <p className="mt-2 rounded-2xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
             ⚠️ Con quitar fondo activado, JPG no admite transparencia: la salida será PNG.
           </p>
         )}
@@ -1771,7 +1771,7 @@ export default function SettingsPanel({
       >
         {erase ? (
           <>
-            <p className="text-sm text-slate-700">
+            <p className="text-sm text-np-body">
               Pinta con el pincel sobre cables, personas al fondo o manchas: en la vista
               previa se muestra la imagen original y lo pintado queda marcado en rojo.
               Después pulsa «Quitar». Úsalo en tus propias fotos.
@@ -1780,43 +1780,43 @@ export default function SettingsPanel({
             {/* Motor de borrado: Desactivado por defecto (v1.8.3); OpenCV
                 siempre; LaMa IA solo ≤512×512. */}
             <div className="mt-3 space-y-2" role="radiogroup" aria-label="Motor de borrado">
-              <label className="flex items-start gap-2 text-sm text-slate-700">
+              <label className="flex items-start gap-2 text-sm text-np-body">
                 <input
                   type="radio"
                   name="erase-engine"
                   disabled={disabled}
                   checked={erase.engine === "off"}
                   onChange={() => erase.onEngineChange("off", { load: false })}
-                  className="mt-0.5 accent-cyan-600"
+                  className="mt-0.5 accent-np-indigo"
                 />
                 <span>
                   Desactivado
-                  <span className="block text-xs text-slate-500">
+                  <span className="block text-xs text-np-muted">
                     La herramienta no hace nada: no se descarga ningún motor
                     ni se puede pintar hasta elegir OpenCV o LaMa IA.
                   </span>
                 </span>
               </label>
-              <label className="flex items-start gap-2 text-sm text-slate-700">
+              <label className="flex items-start gap-2 text-sm text-np-body">
                 <input
                   type="radio"
                   name="erase-engine"
                   disabled={disabled}
                   checked={erase.engine === "opencv"}
                   onChange={() => erase.onEngineChange("opencv")}
-                  className="mt-0.5 accent-cyan-600"
+                  className="mt-0.5 accent-np-indigo"
                 />
                 <span>
                   OpenCV — siempre disponible ({OPENCV_SIZE_LABEL}, se descarga la
                   primera vez)
-                  <span className="block text-xs text-slate-500">
+                  <span className="block text-xs text-np-muted">
                     Rellena desde los píxeles vecinos. Perfecto para objetos pequeños y
                     fondos simples.
                   </span>
                 </span>
               </label>
               <label
-                className={`flex items-start gap-2 text-sm text-slate-700 ${
+                className={`flex items-start gap-2 text-sm text-np-body ${
                   erase.lamaAvailable ? "" : "opacity-60"
                 }`}
               >
@@ -1826,19 +1826,19 @@ export default function SettingsPanel({
                   disabled={disabled || !erase.lamaAvailable}
                   checked={erase.engine === "lama"}
                   onChange={() => erase.onEngineChange("lama")}
-                  className="mt-0.5 accent-cyan-600"
+                  className="mt-0.5 accent-np-indigo"
                 />
                 <span>
                   LaMa IA — mejor relleno, solo imágenes de 512×512 o menos (
                   {LAMA_MODEL_NAME}, {LAMA_MODEL_SIZE_LABEL})
-                  <span className="block text-xs text-slate-500">
+                  <span className="block text-xs text-np-muted">
                     Reconstruye el fondo con IA (textura y estructura). Tarda unos
                     segundos por imagen.
                   </span>
                 </span>
               </label>
               {!erase.lamaAvailable && erase.lamaUnavailableReason && (
-                <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
                   ⚠️ {erase.lamaUnavailableReason} OpenCV sigue disponible.
                 </p>
               )}
@@ -1852,10 +1852,10 @@ export default function SettingsPanel({
               disabled={disabled || erase.engine === "off"}
               title={erase.active ? "Desactivar el pincel" : "Activar el pincel para pintar sobre la imagen"}
               aria-pressed={erase.active}
-              className={`mt-3 w-full rounded-xl px-4 py-2.5 text-sm font-bold shadow disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`mt-3 w-full disabled:cursor-not-allowed ${
                 erase.active
-                  ? "bg-cyan-600 text-white hover:bg-cyan-700"
-                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  ? "np-btn-primary"
+                  : "np-btn-secondary"
               }`}
             >
               {erase.active ? "🖌️ Pincel activo — tocar para desactivar" : "🖌️ Activar pincel"}
@@ -1870,7 +1870,7 @@ export default function SettingsPanel({
                 max={100}
                 step={1}
                 disabled={disabled || erase.engine === "off"}
-                className="w-full accent-cyan-600"
+                className="w-full accent-np-indigo"
                 value={erase.brushSize}
                 onChange={(e) => erase.onBrushSizeChange(Number(e.target.value))}
                 aria-label="Tamaño del pincel"
@@ -1889,10 +1889,10 @@ export default function SettingsPanel({
                     disabled={disabled || erase.engine === "off"}
                     title={title}
                     aria-pressed={erase.mode === value}
-                    className={`min-w-0 flex-1 rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-50 ${
+                    className={`min-w-0 flex-1 rounded-full px-3 py-1.5 text-sm font-semibold disabled:opacity-50 ${
                       erase.mode === value
-                        ? "bg-cyan-600 text-white"
-                        : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                        ? "bg-np-indigo text-white"
+                        : "np-btn-secondary"
                     }`}
                   >
                     {label}
@@ -1903,7 +1903,7 @@ export default function SettingsPanel({
 
             {/* Estado del motor elegido */}
             {erase.engine === "off" ? (
-              <p className="mt-3 rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-700" role="status">
+              <p className="mt-3 rounded-2xl bg-np-bar px-4 py-3 text-sm text-np-body" role="status">
                 🛑 Motor desactivado: elige OpenCV o LaMa IA para pintar y quitar
                 elementos. Con el motor desactivado no se descarga nada ni se
                 puede pintar.
@@ -1913,16 +1913,16 @@ export default function SettingsPanel({
               const st = erase.status[erase.engine];
               if (st.state === "downloading") {
                 return (
-                  <div className="mt-3 rounded-xl bg-cyan-50 px-4 py-3 text-sm font-medium text-cyan-800" role="status">
+                  <div className="mt-3 rounded-2xl bg-np-lavender-soft px-4 py-3 text-sm font-medium text-np-indigo" role="status">
                     <p className="flex items-center gap-2 font-bold">
                       <Spinner />
                       {erase.engine === "lama"
                         ? `Descargando LaMa IA… ${st.progress} %`
                         : `Cargando OpenCV… ${st.progress} %`}
                     </p>
-                    <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-cyan-100">
+                    <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-np-lavender-mid">
                       <div
-                        className="h-full rounded-full bg-cyan-600 transition-all"
+                        className="h-full rounded-full bg-np-indigo transition-all"
                         style={{ width: `${st.progress}%` }}
                       />
                     </div>
@@ -1935,7 +1935,7 @@ export default function SettingsPanel({
               }
               if (st.state === "ready") {
                 return (
-                  <p className="mt-3 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status">
+                  <p className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status">
                     ✅ {erase.engine === "lama" ? "LaMa IA lista." : "OpenCV listo."} Pinta
                     la zona y pulsa «Quitar».
                   </p>
@@ -1943,7 +1943,7 @@ export default function SettingsPanel({
               }
               if (st.state === "error") {
                 return (
-                  <div className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800" role="alert">
+                  <div className="mt-3 rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800" role="alert">
                     <p>⚠️ {st.error ?? "No se pudo preparar el motor de borrado."}</p>
                     <button
                       type="button"
@@ -1956,7 +1956,7 @@ export default function SettingsPanel({
                         }
                       }}
                       title="Reintentar la preparación del motor de borrado"
-                      className="mt-2 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700"
+                      className="mt-2 rounded-full bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700"
                     >
                       ↻ Reintentar
                     </button>
@@ -1965,7 +1965,7 @@ export default function SettingsPanel({
               }
               if (st.state === "idle") {
                 return (
-                  <div className="mt-3 rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-700" role="status">
+                  <div className="mt-3 rounded-2xl bg-np-bar px-4 py-3 text-sm text-np-body" role="status">
                     <p>
                       Motor no cargado todavía: se descarga al pulsar «Quitar lo pintado» (
                       {erase.engine === "lama" ? LAMA_MODEL_SIZE_LABEL : OPENCV_SIZE_LABEL},
@@ -1981,7 +1981,7 @@ export default function SettingsPanel({
                         }
                       }}
                       title="Descargar ahora el motor de borrado elegido"
-                      className="mt-2 rounded-lg bg-slate-700 px-3 py-1.5 text-sm font-bold text-white hover:bg-slate-800"
+                      className="mt-2 np-btn-primary px-3 py-1.5 text-sm"
                     >
                       Cargar motor ahora
                     </button>
@@ -1999,7 +1999,7 @@ export default function SettingsPanel({
                 onClick={erase.onApply}
                 title="Quitar las zonas pintadas de la imagen"
                 disabled={disabled || erase.busy || !erase.hasMask || erase.engine === "off"}
-                className="rounded-xl bg-cyan-600 px-4 py-2.5 text-sm font-bold text-white shadow hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="np-btn-primary disabled:cursor-not-allowed"
               >
                 {erase.busy ? "Quitando…" : "🧹 Quitar lo pintado"}
               </button>
@@ -2008,7 +2008,7 @@ export default function SettingsPanel({
                 onClick={erase.onClearMask}
                 title="Borrar toda la marca pintada"
                 disabled={disabled || erase.busy || !erase.hasMask}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                className="np-btn-secondary"
               >
                 Limpiar máscara
               </button>
@@ -2017,7 +2017,7 @@ export default function SettingsPanel({
                 onClick={erase.onUndo}
                 title="Deshacer el último borrado aplicado"
                 disabled={disabled || erase.busy || !erase.canUndo}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                className="np-btn-secondary"
               >
                 ↩ Deshacer
               </button>
@@ -2026,20 +2026,20 @@ export default function SettingsPanel({
                 onClick={erase.onResetOriginal}
                 title="Quitar todos los borrados y volver al estado previo al borrado (se conservan el desenfoque o la super-resolución aplicados antes)"
                 disabled={disabled || erase.busy || !erase.hasEdit}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                className="np-btn-secondary"
               >
                 Volver al original
               </button>
             </div>
             {erase.hasEdit && (
-              <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+              <p className="mt-2 rounded-2xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
                 ✅ Ya quitaste elementos de esta imagen. La vista «Antes» sigue mostrando
                 la original; pulsa Iniciar para procesarla con los ajustes actuales.
               </p>
             )}
           </>
         ) : (
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-np-muted">
             Carga una imagen para pintar sobre lo que quieras quitar.
           </p>
         )}
@@ -2067,11 +2067,11 @@ export default function SettingsPanel({
       >
         {blur ? (
           <>
-            <p className="text-sm text-slate-700">
+            <p className="text-sm text-np-body">
               Pinta la zona a difuminar sobre la vista previa; solo esa zona se desenfoca.
             </p>
             {/* v1.8.3: sin esta casilla, la sección no aplica nada. */}
-            <div className="mt-3 flex items-start gap-2 text-sm text-slate-700">
+            <div className="mt-3 flex items-start gap-2 text-sm text-np-body">
               <ToggleSwitch
                 checked={blur.enabled}
                 onChange={(enabled) => blur.onEnabledChange(enabled)}
@@ -2080,7 +2080,7 @@ export default function SettingsPanel({
               />
               <span>
                 <span className="text-xs whitespace-nowrap">Habilitar desenfoque</span>
-                <span className="block text-xs text-slate-500">
+                <span className="block text-xs text-np-muted">
                   Sin este interruptor, no se puede pintar ni aplicar el desenfoque.
                 </span>
               </span>
@@ -2092,10 +2092,10 @@ export default function SettingsPanel({
               disabled={disabled || !blur.enabled}
               title={blur.active ? "Desactivar el pincel de desenfoque" : "Activar el pincel para pintar la zona a desenfocar"}
               aria-pressed={blur.active}
-              className={`mt-3 w-full rounded-xl px-4 py-2.5 text-sm font-bold shadow disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`mt-3 w-full disabled:cursor-not-allowed ${
                 blur.active
-                  ? "bg-cyan-600 text-white hover:bg-cyan-700"
-                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  ? "np-btn-primary"
+                  : "np-btn-secondary"
               }`}
             >
               {blur.active ? "🌀 Pincel activo — tocar para desactivar" : "🌀 Activar pincel"}
@@ -2114,10 +2114,10 @@ export default function SettingsPanel({
                   disabled={disabled || !blur.enabled}
                   title={title}
                   aria-pressed={blur.mode === value}
-                  className={`min-w-0 flex-1 rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-50 ${
+                  className={`min-w-0 flex-1 rounded-full px-3 py-1.5 text-sm font-semibold disabled:opacity-50 ${
                     blur.mode === value
-                      ? "bg-cyan-600 text-white"
-                      : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                      ? "bg-np-indigo text-white"
+                      : "np-btn-secondary"
                   }`}
                 >
                   {label}
@@ -2134,7 +2134,7 @@ export default function SettingsPanel({
                 max={100}
                 step={1}
                 disabled={disabled || !blur.enabled}
-                className="w-full accent-cyan-600"
+                className="w-full accent-np-indigo"
                 value={blur.brushSize}
                 onChange={(e) => blur.onBrushSizeChange(Number(e.target.value))}
                 aria-label="Tamaño del pincel de desenfoque"
@@ -2150,7 +2150,7 @@ export default function SettingsPanel({
                 max={50}
                 step={1}
                 disabled={disabled || !blur.enabled}
-                className="w-full accent-cyan-600"
+                className="w-full accent-np-indigo"
                 value={blur.radius}
                 onChange={(e) => blur.onRadiusChange(Number(e.target.value))}
                 aria-label="Radio de desenfoque"
@@ -2162,7 +2162,7 @@ export default function SettingsPanel({
                 onClick={blur.onApply}
                 title="Aplicar el desenfoque a la zona pintada"
                 disabled={disabled || blur.busy || !blur.hasMask || !blur.enabled}
-                className="rounded-xl bg-cyan-600 px-4 py-2.5 text-sm font-bold text-white shadow hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="np-btn-primary disabled:cursor-not-allowed"
               >
                 {blur.busy ? "Desenfocando…" : "🌀 Aplicar desenfoque"}
               </button>
@@ -2171,14 +2171,14 @@ export default function SettingsPanel({
                 onClick={blur.onClearMask}
                 title="Borrar toda la marca pintada"
                 disabled={disabled || blur.busy || !blur.hasMask}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                className="np-btn-secondary"
               >
                 Limpiar máscara
               </button>
             </div>
           </>
         ) : (
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-np-muted">
             Carga una imagen para pintar la zona a desenfocar.
           </p>
         )}
@@ -2196,12 +2196,12 @@ export default function SettingsPanel({
       >
         {superres ? (
           <>
-            <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+            <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
               ⚠️ Experimental y lenta: descarga el modelo (~34 MB) solo la primera vez; la
               imagen no debe pasar de 1024 px de lado.
             </p>
             {/* v1.8.3: sin este interruptor, la sección no aplica nada ni descarga el modelo. */}
-            <div className="mt-3 flex items-start gap-2 text-sm text-slate-700">
+            <div className="mt-3 flex items-start gap-2 text-sm text-np-body">
               <ToggleSwitch
                 checked={superres.enabled}
                 onChange={(enabled) => superres.onEnabledChange(enabled)}
@@ -2210,7 +2210,7 @@ export default function SettingsPanel({
               />
               <span>
                 <span className="text-xs whitespace-nowrap">Habilitar súper-resolución</span>
-                <span className="block text-xs text-slate-500">
+                <span className="block text-xs text-np-muted">
                   Sin este interruptor, no se aplica nada ni se descarga el modelo.
                 </span>
               </span>
@@ -2235,18 +2235,18 @@ export default function SettingsPanel({
                 </button>
               ))}
             </div>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-np-muted">
               ×2 es la salida ×4 reducida a la mitad.
             </p>
             {superres.status.state === "downloading" ? (
-              <div className="mt-3 rounded-xl bg-cyan-50 px-4 py-3 text-sm font-medium text-cyan-800" role="status">
+              <div className="mt-3 rounded-2xl bg-np-lavender-soft px-4 py-3 text-sm font-medium text-np-indigo" role="status">
                 <p className="flex items-center gap-2 font-bold">
                   <Spinner />
                   Descargando el modelo de super-resolución… {superres.status.progress} %
                 </p>
-                <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-cyan-100">
+                <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-np-lavender-mid">
                   <div
-                    className="h-full rounded-full bg-cyan-600 transition-all"
+                    className="h-full rounded-full bg-np-indigo transition-all"
                     style={{ width: `${superres.status.progress}%` }}
                   />
                 </div>
@@ -2256,11 +2256,11 @@ export default function SettingsPanel({
                 </p>
               </div>
             ) : superres.status.state === "ready" ? (
-              <p className="mt-3 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status">
+              <p className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status">
                 ✅ Modelo listo: pulsa «Aplicar super-resolución».
               </p>
             ) : superres.status.state === "error" ? (
-              <div className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800" role="alert">
+              <div className="mt-3 rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800" role="alert">
                 <p>
                   ⚠️ {superres.status.error ?? "No se pudo preparar el modelo de super-resolución."}
                 </p>
@@ -2270,19 +2270,19 @@ export default function SettingsPanel({
                     onClick={superres.onRetry}
                     title="Reintentar la descarga del modelo de super-resolución"
                     disabled={disabled || !superres.enabled}
-                    className="mt-2 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="mt-2 rounded-full bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     ↻ Reintentar
                   </button>
                 )}
               </div>
             ) : (
-              <p className="mt-3 rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-700" role="status">
+              <p className="mt-3 rounded-2xl bg-np-bar px-4 py-3 text-sm text-np-body" role="status">
                 Motor no cargado todavía.
               </p>
             )}
             {!superres.available && superres.unavailableReason && (
-              <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+              <p className="mt-2 rounded-2xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
                 ⚠️ {superres.unavailableReason}
               </p>
             )}
@@ -2291,13 +2291,13 @@ export default function SettingsPanel({
               onClick={superres.onApply}
               title="Ampliar la imagen con super-resolución IA"
               disabled={disabled || superres.busy || !superres.available || !superres.enabled}
-              className="mt-3 rounded-xl bg-cyan-600 px-4 py-2.5 text-sm font-bold text-white shadow hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="mt-3 np-btn-primary disabled:cursor-not-allowed"
             >
               {superres.busy ? "Ampliando…" : "🔍 Aplicar super-resolución"}
             </button>
           </>
         ) : (
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-np-muted">
             Carga una imagen para usar la super-resolución IA.
           </p>
         )}

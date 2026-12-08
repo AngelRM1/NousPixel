@@ -113,11 +113,11 @@ export default function SettingsPanelContent({
       <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto p-3 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-2">
         {onHide && (
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-lg font-bold text-slate-900">⚙️ Ajustes</h2>
+            <h2 className="np-label text-np-ink">⚙️ Ajustes</h2>
             <button
               type="button"
               onClick={onHide}
-              className="rounded-lg px-2 py-1 text-sm font-bold text-slate-500 hover:bg-slate-100"
+              className="rounded-full px-2 py-1 text-sm font-bold text-np-muted hover:bg-np-bar"
               aria-label="Ocultar panel de ajustes"
               title="Ocultar panel de ajustes"
             >
@@ -126,7 +126,7 @@ export default function SettingsPanelContent({
           </div>
         )}
         {items.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">
+          <p className="mt-3 text-sm text-np-muted">
             Carga imágenes para ajustar el formato, la resolución, la compresión, quitar
             el fondo, quitar elementos, recortar (también libre, arrastrando sobre la vista
             previa), rotar y enderezar, aplicar filtros, renombrar por lote, encajar en
@@ -165,7 +165,7 @@ export default function SettingsPanelContent({
               previewError={renameInfo.error}
             />
 
-            <div className="mt-4 border-t border-slate-200 pt-3 text-[11px] leading-relaxed text-slate-400">
+            <div className="mt-4 border-t border-np-line pt-3 text-[11px] leading-relaxed text-np-faint">
               <p className="mt-1">
                 Quitar fondo: modelo ISNet general-use int8 (ORMBG, Apache-2.0, de Qin et
                 al. 2022) · ONNX Runtime Web (MIT). Sin @imgly/background-removal ni RMBG

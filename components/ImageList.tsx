@@ -43,7 +43,7 @@ function CompareView({ item }: { item: ImageItem }) {
   if (!item.resultUrl) return null;
   return (
     <div className="mt-2">
-      <div className="relative h-40 w-full overflow-hidden rounded-lg checkerboard select-none">
+      <div className="relative h-40 w-full overflow-hidden rounded-2xl checkerboard select-none">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={item.previewUrl}
@@ -58,18 +58,18 @@ function CompareView({ item }: { item: ImageItem }) {
           style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}
         />
         <div
-          className="absolute top-0 bottom-0 w-0.5 bg-cyan-600"
+          className="absolute top-0 bottom-0 w-0.5 bg-np-indigo"
           style={{ left: `${pos}%` }}
           aria-hidden
         />
         <span className="absolute left-1 top-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-white">
           Antes
         </span>
-        <span className="absolute right-1 top-1 rounded bg-cyan-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+        <span className="absolute right-1 top-1 rounded bg-np-indigo px-1.5 py-0.5 text-[10px] font-bold text-white">
           Después
         </span>
       </div>
-      <label className="mt-1 block text-xs text-slate-500">
+      <label className="mt-1 block text-xs text-np-muted">
         Desliza para comparar:
         <input
           type="range"
@@ -77,7 +77,7 @@ function CompareView({ item }: { item: ImageItem }) {
           max={100}
           value={pos}
           onChange={(e) => setPos(Number(e.target.value))}
-          className="w-full accent-cyan-600"
+          className="w-full accent-np-indigo"
           aria-label="Comparar antes y después"
         />
       </label>
@@ -112,7 +112,7 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
   // limpieza cancela explícitamente la anterior. Un re-disparo dentro de
   // la ventana cancela el pulso en curso y arranca otro de 2,7 s.
   // Los fotogramas copian el @keyframes np-meta-pulse que había en
-  // globals.css (anillo violeta de 6 px, rgba(139, 92, 246, 0.6)).
+  // globals.css (anillo índigo de 6 px, rgba(79, 68, 225, 0.6), v1.8.9).
   const cardRefs = useRef(new Map<string, HTMLLIElement>());
   useEffect(() => {
     // Al salir de «seleccionadas» la limpieza de la corrida anterior ya
@@ -122,9 +122,9 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
     cardRefs.current.forEach((el) => {
       const anim = el.animate(
         [
-          { boxShadow: "0 0 0 0 rgba(139, 92, 246, 0)", offset: 0 },
-          { boxShadow: "0 0 0 6px rgba(139, 92, 246, 0.6)", offset: 0.5 },
-          { boxShadow: "0 0 0 0 rgba(139, 92, 246, 0)", offset: 1 },
+          { boxShadow: "0 0 0 0 rgba(79, 68, 225, 0)", offset: 0 },
+          { boxShadow: "0 0 0 6px rgba(79, 68, 225, 0.6)", offset: 0.5 },
+          { boxShadow: "0 0 0 0 rgba(79, 68, 225, 0)", offset: 1 },
         ],
         { duration: 900, easing: "ease-in-out", iterations: 3 },
       );
@@ -200,16 +200,16 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
                 setDragOverId(null);
                 if (fromId && fromId !== item.id) onReorder?.(fromId, item.id);
               }}
-              className={`cursor-pointer rounded-2xl border bg-white p-3 shadow-sm ${
+              className={`cursor-pointer rounded-3xl border bg-np-bar p-3 ${
                 dragOverId === item.id || item.id === selectedId
-                  ? "border-cyan-600 ring-2 ring-cyan-300"
-                  : "border-slate-200"
+                  ? "border-np-indigo ring-2 ring-np-lavender"
+                  : "border-np-line"
               } ${dragId === item.id ? "opacity-50" : ""}`}
             >
               <div className="flex gap-4">
                 {items.length > 1 && (
                   <span
-                    className="shrink-0 cursor-grab touch-none self-center text-lg text-slate-400 select-none"
+                    className="shrink-0 cursor-grab touch-none self-center text-lg text-np-faint select-none"
                     title="Arrastra para reordenar"
                     aria-hidden
                   >
@@ -220,11 +220,11 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
                 <img
                   src={item.previewUrl}
                   alt={item.file.name}
-                  className="h-20 w-20 shrink-0 rounded-lg object-cover checkerboard"
+                  className="h-20 w-20 shrink-0 rounded-2xl object-cover checkerboard"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-slate-800">{item.file.name}</p>
-                  <p className="text-xs text-slate-500">
+                  <p className="truncate text-sm font-semibold text-np-ink">{item.file.name}</p>
+                  <p className="text-xs text-np-muted">
                     Original: {item.width > 0 ? `${item.width} × ${item.height} px` : "sin dimensiones"} ·{" "}
                     {formatBytes(item.file.size)}
                   </p>
@@ -244,12 +244,12 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
                     </p>
                   )}
                   {item.status === "procesando" && (
-                    <p className="mt-1 text-xs font-medium text-cyan-700">Procesando…</p>
+                    <p className="mt-1 text-xs font-medium text-np-indigo">Procesando…</p>
                   )}
-                  <p className="mt-1 text-xs text-slate-400">{STATUS_LABEL[item.status]}</p>
+                  <p className="np-label mt-1">{STATUS_LABEL[item.status]}</p>
                   {metaBadge && (
                     <p className="mt-1">
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-slate-600">
+                      <span className="np-label rounded-full bg-np-bar px-2 py-0.5 whitespace-nowrap text-np-muted">
                         🏷️ {metaBadge}
                       </span>
                     </p>
@@ -257,7 +257,7 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
                   <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                     {metadata?.scope === "seleccionadas" && (
                       <label
-                        className="flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-700"
+                        className="flex cursor-pointer items-center gap-1 text-xs font-semibold text-np-body"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <input
@@ -266,7 +266,7 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
                           onChange={() => onToggleMetaSelected?.(item.id)}
                           title="Incluir esta imagen en la limpieza de metadatos"
                           aria-label={`Incluir ${item.file.name} en la limpieza de metadatos`}
-                          className="accent-cyan-600"
+                          className="accent-np-indigo"
                         />
                         En limpieza
                       </label>
@@ -275,7 +275,7 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
                       type="button"
                       onClick={() => onShowMetadata?.(item)}
                       title="Ver los metadatos de esta imagen (fecha, cámara, GPS si los tiene)"
-                      className="text-xs font-semibold text-slate-700 hover:underline"
+                      className="text-xs font-semibold text-np-body hover:underline"
                     >
                       🏷️ Metadatos
                     </button>
@@ -284,7 +284,7 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
                         type="button"
                         onClick={() => onCopy?.(item)}
                         title="Copiar la imagen procesada al portapapeles como PNG"
-                        className="text-xs font-semibold text-cyan-700 hover:underline"
+                        className="text-xs font-semibold text-np-indigo hover:underline"
                       >
                         📋 Copiar
                       </button>
@@ -294,7 +294,7 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
                         type="button"
                         onClick={() => setCompareId(showCompare ? null : item.id)}
                         title={showCompare ? "Ocultar la comparación antes / después" : "Comparar la original con la procesada"}
-                        className="text-xs font-semibold text-cyan-700 hover:underline"
+                        className="text-xs font-semibold text-np-indigo hover:underline"
                       >
                         {showCompare ? "Ocultar comparación" : "Comparar antes / después"}
                       </button>
@@ -315,7 +315,7 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
                   type="button"
                   disabled={disabled}
                   onClick={() => onRemove(item.id)}
-                  className="self-start rounded-lg px-2 py-1 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50"
+                  className="self-start rounded-full px-2 py-1 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50"
                   aria-label={`Quitar ${item.file.name}`}
                   title={`Quitar ${item.file.name} del lote`}
                 >

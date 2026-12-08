@@ -487,21 +487,21 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
     <section
       className={
         fill
-          ? "flex h-full min-h-0 flex-col overflow-y-auto bg-slate-100 p-3 sm:p-4"
+          ? "flex h-full min-h-0 flex-col overflow-y-auto bg-np-page p-3 sm:p-4"
           : bare
             ? "flex flex-col px-4 py-3"
-            : "mt-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+            : "mt-6 rounded-3xl border border-np-line bg-np-panel p-4 shadow-soft"
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-bold text-slate-900">👁️ Vista previa en vivo</h2>
+        <h2 className="np-label text-np-ink">👁️ Vista previa en vivo</h2>
         {items.length > 1 && (
-          <label className="text-xs text-slate-500">
+          <label className="text-xs text-np-muted">
             Imagen:{" "}
             <select
               value={selected.id}
               onChange={(e) => onSelect(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm font-semibold text-slate-700"
+              className="rounded-2xl border border-np-line bg-white px-2 py-1 text-sm font-semibold text-np-body"
               aria-label="Elegir imagen para la vista previa"
             >
               {items.map((item, idx) => (
@@ -516,26 +516,26 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
 
 
       {processing && (
-        <p className="mt-3 rounded-lg bg-cyan-50 px-3 py-2 text-sm font-medium text-cyan-800" role="status">
+        <p className="mt-3 rounded-2xl bg-np-lavender-soft px-3 py-2 text-sm font-medium text-np-indigo" role="status">
           ⏸ Preview en pausa mientras procesa el lote. Se actualizará sola al
           terminar.
         </p>
       )}
 
       {updating && !processing && (
-        <p className="mt-3 animate-pulse text-sm font-medium text-cyan-700" role="status">
+        <p className="mt-3 animate-pulse text-sm font-medium text-np-indigo" role="status">
           Actualizando preview…
         </p>
       )}
 
       {error && !processing && (
-        <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700" role="alert">
+        <p className="mt-3 rounded-2xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700" role="alert">
           No se pudo generar la vista previa: {error}
         </p>
       )}
 
       {fill && !result && !error && !processing && (
-        <div className="mt-3 flex min-h-60 flex-1 items-center justify-center rounded-lg border-2 border-dashed border-slate-300 text-sm font-medium text-slate-500">
+        <div className="mt-3 flex min-h-60 flex-1 items-center justify-center rounded-2xl border-2 border-dashed border-np-line text-sm font-medium text-np-muted">
           Generando vista previa…
         </div>
       )}
@@ -558,10 +558,10 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
                 disabled={eraseActive || cropActive || blurActive || moveActive}
                 title={eraseActive || cropActive || blurActive || moveActive ? "Mientras editas sobre la imagen original se muestra solo esa vista" : title}
                 aria-pressed={mode === value}
-                className={`rounded-lg px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`rounded-full px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
                   mode === value
-                    ? "bg-cyan-600 text-white"
-                    : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                    ? "bg-np-indigo text-white"
+                    : "np-btn-secondary"
                 }`}
               >
                 {label}
@@ -573,10 +573,10 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
               disabled={eraseActive || processing || blurActive || moveActive}
               title="Arrastra sobre la imagen original para recortar justo esa zona (por imagen)"
               aria-pressed={cropActive}
-              className={`rounded-lg px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`rounded-full px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
                 cropActive
-                  ? "bg-cyan-600 text-white"
-                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  ? "bg-np-indigo text-white"
+                  : "np-btn-secondary"
               }`}
             >
               ✂️ Recorte libre
@@ -598,29 +598,29 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
                     : "Arrastra la imagen para desplazar la zona del recorte por proporción"
               }
               aria-pressed={moveActive}
-              className={`rounded-lg px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`rounded-full px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
                 moveActive
-                  ? "bg-cyan-600 text-white"
-                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  ? "bg-np-indigo text-white"
+                  : "np-btn-secondary"
               }`}
             >
               ↔️ Mover
             </button>
           </div>
           {eraseActive && (
-            <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-800" role="status">
+            <p className="mt-2 rounded-2xl bg-red-50 px-3 py-2 text-sm font-medium text-red-800" role="status">
               🖌️ Pinta sobre la imagen original lo que quieras quitar. El pincel marca
               en rojo la zona a borrar; después pulsa «Quitar» en Ajustes.
             </p>
           )}
           {blurActive && (
-            <p className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-sm font-medium text-blue-800" role="status">
+            <p className="mt-2 rounded-2xl bg-blue-50 px-3 py-2 text-sm font-medium text-blue-800" role="status">
               🌀 Pinta sobre la imagen original la zona a desenfocar. El pincel marca
               en azul la zona a difuminar; después pulsa «Aplicar desenfoque» en Ajustes.
             </p>
           )}
           {moveActive && (
-            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-cyan-50 px-3 py-2 text-sm font-medium text-cyan-800" role="status">
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl bg-np-lavender-soft px-3 py-2 text-sm font-medium text-np-indigo" role="status">
               <span>
                 ↔️ Arrastra la imagen para desplazar la zona del recorte (proporción{" "}
                 {settings.crop}). Al soltar, el desplazamiento se aplica también al
@@ -631,7 +631,7 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
                   type="button"
                   onClick={() => onCropOffsetChange?.({ x: 0, y: 0 })}
                   title="Volver a centrar el recorte por proporción"
-                  className="shrink-0 rounded-lg border border-cyan-600 bg-white px-2 py-1 text-xs font-bold text-cyan-700 hover:bg-cyan-100"
+                  className="shrink-0 rounded-full border border-np-indigo bg-white px-2 py-1 text-xs font-bold text-np-indigo hover:bg-np-lavender-mid"
                 >
                   Centrar recorte
                 </button>
@@ -639,7 +639,7 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
             </div>
           )}
           {cropActive && (
-            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-cyan-50 px-3 py-2 text-sm font-medium text-cyan-800" role="status">
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl bg-np-lavender-soft px-3 py-2 text-sm font-medium text-np-indigo" role="status">
               <span>
                 ✂️ Arrastra sobre la imagen original para elegir la zona a recortar. Al
                 soltar, el recorte se aplica a esta imagen (tiene prioridad sobre la
@@ -650,7 +650,7 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
                   type="button"
                   onClick={() => onFreeCropChange?.(null)}
                   title="Quitar el recorte libre de esta imagen"
-                  className="shrink-0 rounded-lg border border-cyan-600 bg-white px-2 py-1 text-xs font-bold text-cyan-700 hover:bg-cyan-100"
+                  className="shrink-0 rounded-full border border-np-indigo bg-white px-2 py-1 text-xs font-bold text-np-indigo hover:bg-np-lavender-mid"
                 >
                   Quitar recorte
                 </button>
@@ -665,7 +665,7 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
               mostraba la transparencia y el «Después» el fondo blanco. */}
           <div
             ref={comparatorRef}
-            className={`relative mt-3 w-full cursor-ew-resize touch-none overflow-hidden rounded-lg select-none ${
+            className={`relative mt-3 w-full cursor-ew-resize touch-none overflow-hidden rounded-2xl select-none ${
               fill ? "min-h-60 flex-1 checkerboard" : "h-72 checkerboard sm:h-96"
             }`}
             onPointerDown={(e) => {
@@ -707,7 +707,7 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
             )}
             {mode === "slider" && (
               <div
-                className="absolute top-0 bottom-0 w-0.5 bg-cyan-600"
+                className="absolute top-0 bottom-0 w-0.5 bg-np-indigo"
                 style={{ left: `${pos}%` }}
                 aria-hidden
               />
@@ -721,7 +721,7 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
               </span>
             )}
             {mode !== "antes" && (
-              <span className="absolute right-1 top-1 rounded bg-cyan-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+              <span className="absolute right-1 top-1 rounded bg-np-indigo px-1.5 py-0.5 text-[10px] font-bold text-white">
                 Después
               </span>
             )}
@@ -735,7 +735,7 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
               >
                 <div className="flex flex-col items-center gap-2 px-2 text-center">
                   <Spinner size="lg" />
-                  <span className="text-xs font-bold text-cyan-800">
+                  <span className="text-xs font-bold text-np-indigo">
                     Procesando vista previa…
                   </span>
                 </div>
@@ -944,7 +944,7 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
           </div>
 
           {mode === "slider" && (
-            <label className="mt-2 block text-xs text-slate-500">
+            <label className="mt-2 block text-xs text-np-muted">
               Arrastra sobre la imagen o usa el deslizador para comparar:
               <input
                 type="range"
@@ -952,23 +952,23 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
                 max={100}
                 value={pos}
                 onChange={(e) => setPos(Number(e.target.value))}
-                className="w-full accent-cyan-600"
+                className="w-full accent-np-indigo"
                 aria-label="Comparar antes y después"
               />
             </label>
           )}
 
           {/* Original vs. resultado (dimensiones reales de salida) */}
-          <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 text-sm text-slate-700 sm:grid-cols-2">
+          <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 text-sm text-np-body sm:grid-cols-2">
             <div>
-              <dt className="font-semibold">Original</dt>
+              <dt className="np-label">Original</dt>
               <dd>
                 {selected.width} × {selected.height} px ·{" "}
                 {formatBytes(selected.file.size)}
               </dd>
             </div>
             <div>
-              <dt className="font-semibold">Resultado ({result.format.toUpperCase()})</dt>
+              <dt className="np-label">Resultado ({result.format.toUpperCase()})</dt>
               <dd>
                 {result.width} × {result.height} px · {formatBytes(result.size)}
                 {result.scaled ? " (aprox.)" : ""} ·{" "}

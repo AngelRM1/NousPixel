@@ -105,23 +105,23 @@ export default function UploadArea({ onFiles, disabled }: Props) {
         }}
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
-        className={`flex w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition ${
+        className={`flex w-full flex-col items-center justify-center rounded-3xl border-2 border-dashed px-6 py-10 text-center transition ${
           dragOver
-            ? "border-cyan-500 bg-cyan-500/10"
-            : "border-slate-300 bg-slate-50 hover:border-cyan-500 hover:bg-cyan-50"
+            ? "border-np-indigo bg-np-lavender-soft0/10"
+            : "border-np-line bg-np-bar hover:border-np-indigo hover:bg-np-lavender-soft"
         } ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
       >
         <span className="text-4xl" aria-hidden>
           🖼️
         </span>
-        <span className="mt-3 text-lg font-semibold text-slate-800">
+        <span className="mt-3 text-lg font-semibold text-np-ink">
           Arrastra tus imágenes aquí o haz clic para elegirlas
         </span>
-        <span className="mt-1 text-sm text-slate-500">
+        <span className="mt-1 text-sm text-np-muted">
           Una o varias imágenes, en cualquier formato (PNG, JPG, WebP, AVIF, GIF, BMP…).
           También puedes soltar una carpeta entera.
         </span>
-        <span className="mt-3 rounded-full bg-cyan-600 px-4 py-2 text-sm font-semibold text-white">
+        <span className="mt-3 np-btn-primary px-4 py-2 font-semibold">
           Elegir imágenes
         </span>
       </button>
@@ -130,11 +130,11 @@ export default function UploadArea({ onFiles, disabled }: Props) {
         disabled={disabled}
         onClick={() => folderInputRef.current?.click()}
         title="Elegir una carpeta: se añaden todas sus imágenes, también de las subcarpetas"
-        className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        className="mt-2 w-full np-btn-secondary"
       >
         📁 Elegir carpeta
       </button>
-      <p className="mt-2 text-center text-xs text-slate-500">
+      <p className="mt-2 text-center text-xs text-np-muted">
         🔒 Privado: las imágenes se procesan en tu navegador y nunca salen de tu dispositivo.
       </p>
     </div>

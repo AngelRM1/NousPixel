@@ -5,7 +5,7 @@ export default function Spinner({ size = "md" }: { size?: "sm" | "md" | "lg" }) 
   return (
     <span
       aria-hidden
-      className={`inline-block shrink-0 animate-spin rounded-full border-cyan-200 border-t-cyan-600 ${dims}`}
+      className={`inline-block shrink-0 animate-spin rounded-full border-np-lavender border-t-np-indigo ${dims}`}
     />
   );
 }

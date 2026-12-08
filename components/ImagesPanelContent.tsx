@@ -127,11 +127,11 @@ export default function ImagesPanelContent({
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
         {onHide && (
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-lg font-bold text-slate-900">🖼 Imágenes</h2>
+            <h2 className="np-label text-np-ink">🖼 Imágenes</h2>
             <button
               type="button"
               onClick={onHide}
-              className="rounded-lg px-2 py-1 text-sm font-bold text-slate-500 hover:bg-slate-100"
+              className="rounded-full px-2 py-1 text-sm font-bold text-np-muted hover:bg-np-bar"
               aria-label="Ocultar panel de imágenes"
               title="Ocultar panel de imágenes"
             >
@@ -146,11 +146,11 @@ export default function ImagesPanelContent({
             onClick={onPaste}
             disabled={processing}
             title="Pega una imagen copiada (captura de pantalla o desde otra app)"
-            className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="mt-2 w-full np-btn-secondary"
           >
             📋 Pegar desde el portapapeles (Ctrl+V)
           </button>
-          <p className="mt-1 text-center text-[11px] text-slate-500">
+          <p className="mt-1 text-center text-[11px] text-np-muted">
             También puedes pulsar Ctrl+V (o ⌘V en Mac) en cualquier parte de la página.
           </p>
         </div>
@@ -161,20 +161,20 @@ export default function ImagesPanelContent({
 
             {/* Historial de procesados: debajo de la lista, colapsable. */}
             {historyAvailable ? (
-              <details className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-                <summary className="cursor-pointer text-sm font-bold text-slate-800">
+              <details className="mt-4 rounded-2xl border border-np-line bg-np-bar px-4 py-3">
+                <summary className="np-label cursor-pointer text-np-ink">
                   🕘 Historial ({historyEntries.length})
                 </summary>
                 {historyEntries.length === 0 ? (
-                  <p className="mt-2 text-xs text-slate-500">
+                  <p className="mt-2 text-xs text-np-muted">
                     Aún no hay procesados guardados: al terminar un lote con al menos una
                     imagen lista, se guarda aquí para re-descargarlo sin reprocesar.
                   </p>
                 ) : (
                   <ul className="mt-2 space-y-2">
                     {historyEntries.map((entry) => (
-                      <li key={entry.id} className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-                        <p className="text-xs font-semibold text-slate-800">
+                      <li key={entry.id} className="rounded-2xl border border-np-line bg-white px-3 py-2">
+                        <p className="text-xs font-semibold text-np-ink">
                           {new Date(entry.date).toLocaleString("es-MX", {
                             day: "2-digit",
                             month: "short",
@@ -184,8 +184,8 @@ export default function ImagesPanelContent({
                           })}{" "}
                           · {entry.count} imagen{entry.count === 1 ? "" : "es"}
                         </p>
-                        <p className="text-xs text-slate-600">{entry.summary}</p>
-                        <p className="text-xs text-slate-500">{entry.settingsLabel}</p>
+                        <p className="text-xs text-np-muted">{entry.summary}</p>
+                        <p className="text-xs text-np-muted">{entry.settingsLabel}</p>
                         <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                           <button
                             type="button"
@@ -208,7 +208,7 @@ export default function ImagesPanelContent({
                     ))}
                   </ul>
                 )}
-                <p className="mt-2 text-xs text-slate-500">
+                <p className="mt-2 text-xs text-np-muted">
                   Historial: {formatBytes(historyUsageBytes)} de 100 MB
                 </p>
                 {historyEntries.length > 0 && (
@@ -223,15 +223,15 @@ export default function ImagesPanelContent({
                 )}
               </details>
             ) : (
-              <p className="mt-4 rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-600">
+              <p className="mt-4 rounded-2xl bg-np-bar px-4 py-3 text-sm text-np-muted">
                 El historial no está disponible en este navegador
               </p>
             )}
 
             {processing && progress.total > 0 && (
-              <div className="mt-4 rounded-2xl border border-cyan-200 bg-cyan-50 p-4">
+              <div className="mt-4 rounded-3xl border border-np-lavender bg-np-lavender-soft p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm font-semibold text-cyan-800">
+                  <p className="text-sm font-semibold text-np-indigo">
                     {removeBackground && modelStatus.state === "downloading" ? (
                       <>⬇ Descargando la IA… {modelStatus.progress} %</>
                     ) : removeBackground ? (
@@ -250,34 +250,34 @@ export default function ImagesPanelContent({
                     type="button"
                     onClick={onCancel}
                     title="Cancelar el procesado; lo ya procesado se conserva"
-                    className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700"
+                    className="rounded-full bg-red-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-red-700"
                   >
                     ✕ Cancelar
                   </button>
                 </div>
                 {removeBackground && modelStatus.state === "downloading" ? (
                   <>
-                    <div className="mt-2 h-3 overflow-hidden rounded-full bg-cyan-100">
+                    <div className="mt-2 h-3 overflow-hidden rounded-full bg-np-lavender-mid">
                       <div
-                        className="h-full rounded-full bg-cyan-600 transition-all"
+                        className="h-full rounded-full bg-np-indigo transition-all"
                         style={{ width: `${modelStatus.progress}%` }}
                       />
                     </div>
-                    <p className="mt-2 text-xs text-cyan-700">
+                    <p className="mt-2 text-xs text-np-indigo">
                       El modelo de quitar fondo aún se está descargando (solo pasa la
                       primera vez). El procesado empezará en cuanto esté listo; no
                       cierres la pestaña.
                     </p>
                   </>
                 ) : (
-                  <div className="mt-2 h-3 overflow-hidden rounded-full bg-cyan-100">
+                  <div className="mt-2 h-3 overflow-hidden rounded-full bg-np-lavender-mid">
                     <div
-                      className="h-full rounded-full bg-cyan-600 transition-all"
+                      className="h-full rounded-full bg-np-indigo transition-all"
                       style={{ width: `${(progress.done / progress.total) * 100}%` }}
                     />
                   </div>
                 )}
-                <p className="mt-2 text-xs text-cyan-700">
+                <p className="mt-2 text-xs text-np-indigo">
                   En memoria para el ZIP: {formatBytes(memoryReadyBytes)} ({readyCount}{" "}
                   resultado
                   {readyCount === 1 ? "" : "s"} listo{readyCount === 1 ? "" : "s"}). Las
@@ -286,7 +286,7 @@ export default function ImagesPanelContent({
                 </p>
                 {slow && (
                   <p
-                    className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800"
+                    className="mt-3 rounded-2xl bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800"
                     role="alert"
                   >
                     <span className="block font-bold">
@@ -301,7 +301,7 @@ export default function ImagesPanelContent({
                 )}
                 {heartbeat && !slow && (
                   <p
-                    className="mt-3 rounded-lg bg-cyan-100 px-3 py-2 text-sm font-medium text-cyan-800"
+                    className="mt-3 rounded-2xl bg-np-lavender-mid px-3 py-2 text-sm font-medium text-np-indigo"
                     role="status"
                   >
                     💓 Aún procesando… sin progreso visible en los últimos segundos, pero el
@@ -313,7 +313,7 @@ export default function ImagesPanelContent({
 
             {summary && (
               <p
-                className="mt-4 rounded-xl bg-slate-100 px-4 py-3 text-sm font-medium text-slate-800"
+                className="mt-4 rounded-2xl bg-np-bar px-4 py-3 text-sm font-medium text-np-ink"
                 role="status"
               >
                 Resumen: {summary}
@@ -321,7 +321,7 @@ export default function ImagesPanelContent({
             )}
 
             {failedItems.length > 0 && (
-              <details className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3">
+              <details className="mt-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3">
                 <summary className="cursor-pointer text-sm font-bold text-red-800">
                   Ver motivos de las {failedItems.length} con error
                 </summary>
@@ -337,7 +337,7 @@ export default function ImagesPanelContent({
 
             {notice && (
               <p
-                className={`mt-4 rounded-xl px-4 py-3 text-sm font-medium ${
+                className={`mt-4 rounded-2xl px-4 py-3 text-sm font-medium ${
                   notice.startsWith("⚠️")
                     ? "bg-amber-50 text-amber-800"
                     : "bg-emerald-50 text-emerald-800"
@@ -352,7 +352,7 @@ export default function ImagesPanelContent({
       </div>
 
       {/* Acciones siempre visibles al pie del panel izquierdo */}
-      <div className="shrink-0 border-t border-slate-200 bg-white/90 p-4">
+      <div className="shrink-0 border-t border-np-line bg-np-panel/90 p-4">
         <button
           type="button"
           onClick={onStart}
@@ -362,7 +362,7 @@ export default function ImagesPanelContent({
               ? "Límite excedido: quita imágenes o usa «Procesar solo las primeras que caben»"
               : "Procesar las imágenes con los ajustes actuales"
           }
-          className="w-full rounded-xl bg-cyan-600 px-6 py-3 text-base font-bold text-white shadow hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="w-full np-btn-hero disabled:cursor-not-allowed"
         >
           {processing
             ? removeBackground
@@ -380,11 +380,11 @@ export default function ImagesPanelContent({
               type="button"
               onClick={onResetResults}
               title="Volver a poner las imágenes en pendiente para procesarlas con los ajustes actuales"
-              className="mt-2 w-full rounded-xl border-2 border-cyan-600 bg-white px-6 py-2.5 text-sm font-bold text-cyan-700 shadow-sm hover:bg-cyan-50"
+              className="mt-2 w-full np-btn-secondary"
             >
               ↻ Volver a procesar con los ajustes actuales
             </button>
-            <p className="mt-1 text-center text-[11px] text-slate-500">
+            <p className="mt-1 text-center text-[11px] text-np-muted">
               Ya procesaste estas imágenes con otros ajustes. Al volver a procesar, los
               resultados anteriores se descartan.
             </p>
@@ -399,7 +399,7 @@ export default function ImagesPanelContent({
             onClick={onDownload}
             disabled={processing || readyCount === 0}
             title="Descargar las imágenes procesadas (una directa, varias en ZIP)"
-            className="w-full rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-bold text-white shadow hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-full np-btn-secondary disabled:cursor-not-allowed"
           >
             ⬇ Descargar {items.length > 1 ? "ZIP" : "imagen"}
             {readyCount > 0 ? ` (${readyCount})` : ""}
@@ -411,7 +411,7 @@ export default function ImagesPanelContent({
               disabled={processing || readyCount === 0}
               title="Diseño del PDF: una imagen por página, o varias por página en hoja de contacto A4"
               aria-label="Diseño del PDF"
-              className="w-28 shrink-0 rounded-xl border-2 border-emerald-600 bg-white px-2 py-2.5 text-sm font-bold text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="w-28 shrink-0 np-select rounded-full border border-np-line bg-white px-2 py-2.5 text-sm font-bold text-np-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               <option value="1x1">1 × 1</option>
               <option value="2x2">2 × 2</option>
@@ -426,7 +426,7 @@ export default function ImagesPanelContent({
                   ? "Un PDF con las imágenes procesadas, una por página"
                   : `Un PDF con las imágenes procesadas en hoja de contacto ${pdfLayout} por página A4`
               }
-              className="min-w-0 flex-1 rounded-xl border-2 border-emerald-600 bg-white px-6 py-2.5 text-sm font-bold text-emerald-700 shadow-sm hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-w-0 flex-1 np-btn-secondary disabled:cursor-not-allowed"
             >
               📄 Descargar PDF
               {readyCount > 0 ? ` (${readyCount})` : ""}
@@ -437,17 +437,17 @@ export default function ImagesPanelContent({
             onClick={onClear}
             disabled={processing}
             title="Quitar todas las imágenes y empezar de cero"
-            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="w-full np-btn-secondary"
           >
             Limpiar
           </button>
         </div>
-        <p className="mt-2 text-center text-[11px] text-slate-500">
+        <p className="mt-2 text-center text-[11px] text-np-muted">
           Con 1 imagen se descarga el archivo directo; con varias, un ZIP con todas las
           procesadas. El PDF lleva una imagen por página con 1 × 1, o varias por página
           A4 con 2 × 2 y 3 × 3.
         </p>
-        <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+        <div className="mt-3 flex items-center justify-between gap-2 border-t border-np-line pt-3">
           <button
             type="button"
             onClick={onShowDonations}
@@ -456,7 +456,7 @@ export default function ImagesPanelContent({
           >
             💛 Apoyar NousPixel
           </button>
-          <span className="text-[10px] text-slate-400">Next.js + Canvas + JSZip + jsPDF</span>
+          <span className="text-[10px] text-np-faint">Next.js + Canvas + JSZip + jsPDF</span>
         </div>
       </div>
     </>

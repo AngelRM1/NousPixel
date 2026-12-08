@@ -103,9 +103,28 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
       setPulsing(false);
       return;
     }
-    setPulsing(true);
-    const timer = setTimeout(() => setPulsing(false), 2800);
-    return () => clearTimeout(timer);
+    // v1.8.7: reiniciar la animación aunque ya estuviera pulsando. Si el
+    // re-clic llega dentro de los 2,8 s del pulso anterior, setPulsing(true)
+    // sería un no-op y la clase np-meta-pulse nunca saldría, así que la
+    // animación CSS finita (0.9s ease-in-out 3) no se reiniciaría. Se quita
+    // la clase y se vuelve a poner tras un fotograma (doble rAF, como el
+    // pintado previo a la inferencia): así el fotograma sin la clase sí se
+    // pinta y la animación arranca de nuevo. Sin key en la lista: no se
+    // resetea el estado de comparación/arrastre.
+    setPulsing(false);
+    let raf2 = 0;
+    let off: ReturnType<typeof setTimeout> | undefined;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        setPulsing(true);
+        off = setTimeout(() => setPulsing(false), 2800);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      if (off) clearTimeout(off);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [metaPulse, metadata?.scope]);
   if (items.length === 0) return null;

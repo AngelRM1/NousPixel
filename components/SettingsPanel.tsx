@@ -1452,10 +1452,16 @@ export default function SettingsPanel({
             />
             <span>Todas las imágenes</span>
           </label>
-          {/* v1.8.6: el pulso se dispara en onChange (cubre círculo, etiqueta
-              y teclado al cambiar de verdad el alcance) y se mantiene en
-              onClick para el re-clic ya seleccionado, donde no hay change. */}
-          <label className="flex items-start gap-2 text-sm text-slate-700">
+          {/* v1.8.7: el pulso se dispara en onChange (cubre círculo, etiqueta
+              y teclado al cambiar de verdad el alcance), en onClick del input
+              (re-clic ya seleccionado, donde no hay change) Y en onClick de
+              todo el <label> (cualquier clic en la fila dispara el pulso
+              aunque el clic no llegue al input). Un doble disparo solo
+              reinicia el pulso de 2,8 s. */}
+          <label
+            className="flex items-start gap-2 text-sm text-slate-700"
+            onClick={() => onMetaScopePulse?.()}
+          >
             <input
               type="radio"
               name="metadata-scope"

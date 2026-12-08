@@ -49,3 +49,61 @@ html.np-mobile .np-desktop-root {
     8px -8px,
     -8px 0;
 }
+
+/* Borde con gradiente animado (v1.8.3): la sección está activa y
+   procesando (p. ej. «Quitar fondo» con la casilla activada). El fondo
+   interior queda blanco; el gradiente solo vive en el borde. */
+@keyframes np-border-flow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+.np-active-border {
+  border: 2px solid transparent;
+  background:
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(90deg, #06b6d4, #8b5cf6, #f59e0b, #ec4899, #06b6d4) border-box;
+  background-size: 100% 100%, 300% 100%;
+  animation: np-border-flow 3s linear infinite;
+}
+
+/* Pulso de las tarjetas de imágenes (v1.8.3): al elegir el alcance
+   «Solo seleccionadas» de Metadatos, las tarjetas parpadean para
+   mostrar que se habilitó un check en cada una. */
+@keyframes np-meta-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(8, 145, 178, 0); }
+  50% { box-shadow: 0 0 0 4px rgba(8, 145, 178, 0.45); }
+}
+.np-meta-pulse {
+  animation: np-meta-pulse 0.9s ease-in-out 3;
+}
+
+/* Interruptor en píldora con borde en degradado azul→violeta (diseño del
+   usuario, v1.8.3): la píldora y la perilla llevan el borde en degradado
+   con el interior blanco; desactivado, el degradado es gris. El borde se
+   logra con el truco padding-box/border-box (igual que .np-active-border):
+   la capa blanca cubre el interior y el degradado solo asoma en el borde. */
+.np-switch-track-on {
+  border: 3px solid transparent;
+  background:
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(90deg, #0ea5e9, #8b5cf6) border-box;
+}
+.np-switch-track-off {
+  border: 3px solid transparent;
+  background:
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(90deg, #cbd5e1, #94a3b8) border-box;
+}
+.np-switch-knob-on {
+  border: 2.5px solid transparent;
+  background:
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(135deg, #0ea5e9, #8b5cf6) border-box;
+}
+.np-switch-knob-off {
+  border: 2.5px solid transparent;
+  background:
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(90deg, #cbd5e1, #94a3b8) border-box;
+}

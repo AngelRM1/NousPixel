@@ -94,11 +94,16 @@ function mergeSettings(parsed: unknown): EditorSettings {
   const obj = (v: unknown): Record<string, unknown> =>
     typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {};
   const md = obj(p.metadata);
+  const wm = obj(p.watermark);
   return {
     ...DEFAULT_SETTINGS,
     ...(p as Partial<EditorSettings>),
     adjustments: { ...DEFAULT_SETTINGS.adjustments, ...obj(p.adjustments) },
-    watermark: { ...DEFAULT_SETTINGS.watermark, ...obj(p.watermark) },
+    watermark: {
+      ...DEFAULT_SETTINGS.watermark,
+      ...wm,
+      grid: { ...DEFAULT_SETTINGS.watermark.grid, ...obj(wm.grid) },
+    },
     fitSquare: { ...DEFAULT_SETTINGS.fitSquare, ...obj(p.fitSquare) },
     frame: { ...DEFAULT_SETTINGS.frame, ...obj(p.frame) },
     rename: { ...DEFAULT_SETTINGS.rename, ...obj(p.rename) },
@@ -179,6 +184,13 @@ function MobileSection({
 export default function Home() {
   const [items, setItems] = useState<ImageItem[]>([]);
   const [settings, setSettings] = useState<EditorSettings>(DEFAULT_SETTINGS);
+  /** Pulso en las tarjetas de imágenes (v1.8.3): al elegir el alcance
+      «Solo seleccionadas» de Metadatos, las tarjetas parpadean para
+      mostrar que se habilitó un check en cada una. */
+  const [metaPulse, setMetaPulse] = useState(0);
+  useEffect(() => {
+    if (settings.metadata.scope === "seleccionadas") setMetaPulse((v) => v + 1);
+  }, [settings.metadata.scope]);
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [notice, setNotice] = useState<string | null>(null);
@@ -191,8 +203,10 @@ export default function Home() {
   const [previewId, setPreviewId] = useState<string | null>(null);
   /** Estado del modelo de quitar fondo (descarga ~44 MB, una sola vez). */
   const [modelStatus, setModelStatus] = useState<ModelStatus>({ state: "idle", progress: 0 });
-  /** Quitar elementos (borrador): motor, pincel y máscara por imagen. */
-  const [eraseEngine, setEraseEngine] = useState<EraseEngine>("opencv");
+  /** Quitar elementos (borrador): motor, pincel y máscara por imagen.
+      v1.8.3: el motor por defecto es Desactivado («off»): no se descarga
+      ningún motor ni se puede pintar hasta elegir OpenCV o LaMa IA. */
+  const [eraseEngine, setEraseEngine] = useState<EraseEngine>("off");
   const [eraseBrushSize, setEraseBrushSize] = useState(30);
   const [eraseMode, setEraseMode] = useState<"add" | "erase">("add");
   const [eraseActive, setEraseActive] = useState(false);
@@ -222,6 +236,8 @@ export default function Home() {
   const watermarkLogoUrlRef = useRef<string | null>(null);
   /** Pincel de desenfoque (espeja Quitar elementos). */
   const [blurActive, setBlurActive] = useState(false);
+  /** v1.8.3: sin esta casilla, la sección de desenfoque no aplica nada. */
+  const [blurEnabled, setBlurEnabled] = useState(false);
   const [blurMode, setBlurMode] = useState<"add" | "erase">("add");
   const [blurBrushSize, setBlurBrushSize] = useState(30);
   const [blurRadius, setBlurRadius] = useState(15);
@@ -231,6 +247,8 @@ export default function Home() {
   const blurMasksRef = useRef(new Map<string, HTMLCanvasElement>());
   /** Super-resolución IA (modelo perezoso, como OpenCV/LaMa). */
   const [superresScale, setSuperresScale] = useState<2 | 4>(2);
+  /** v1.8.3: sin este interruptor, la súper-resolución no aplica nada ni descarga el modelo. */
+  const [superresEnabled, setSuperresEnabled] = useState(false);
   const [superresStatus, setSuperresStatus] = useState<SuperresStatus>({ state: "idle", progress: 0 });
   const [superresBusy, setSuperresBusy] = useState(false);
   /** Visor de metadatos (modal). */
@@ -521,6 +539,9 @@ export default function Home() {
 
   // Al cambiar de imagen con el pincel activo, preparar su máscara para
   // que se pueda pintar sin esperar (si no existe, pintar no haría nada).
+  // v1.8.3: se observa también el ancho: si la sección se abrió mientras
+  // la imagen aún se decodificaba (ancho 0), la máscara no se creaba y el
+  // pincel no pintaba hasta cerrar y reabrir la sección.
   useEffect(() => {
     if (!eraseActive) return;
     const item = selectedItem;
@@ -530,10 +551,15 @@ export default function Home() {
       setEraseMaskVersion((v) => v + 1);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [previewSelectedId, eraseActive]);
+  }, [previewSelectedId, eraseActive, selectedItem?.width]);
 
   const handleEraseActiveChange = useCallback(
     (active: boolean) => {
+      // v1.8.3: con el motor Desactivado, la zona de pintado no se activa.
+      if (active && eraseEngine === "off") {
+        setEraseActive(false);
+        return;
+      }
       setEraseActive(active);
       // Solo un modo de pintado activo a la vez.
       if (active) setBlurActive(false);
@@ -543,11 +569,20 @@ export default function Home() {
         setEraseMaskVersion((v) => v + 1);
       }
     },
-    [selectedItem, getEraseMask],
+    [selectedItem, getEraseMask, eraseEngine],
   );
 
-  const handleEraseEngineChange = useCallback((engine: EraseEngine) => {
+  const handleEraseEngineChange = useCallback((engine: EraseEngine, options?: { load: boolean }) => {
     setEraseEngine(engine);
+    if (engine === "off") {
+      // Desactivado: no se descarga ningún motor y se apaga el pincel.
+      setEraseActive(false);
+      return;
+    }
+    // Con { load: false } solo cambia el estado, sin cargar el motor:
+    // «Por defecto» usa esta vía (v1.8.3: el reset cargaba OpenCV y
+    // congelaba la pestaña hasta crashear).
+    if (options?.load === false) return;
     // El motor se descarga al elegirlo aquí (o al pulsar «Quitar»);
     // abrir la sección ya no precarga nada (v1.7.5: el arranque de
     // OpenCV congelaba la página). Si ya está listo, no se descarga.
@@ -575,6 +610,11 @@ export default function Home() {
   const handleEraseApply = useCallback(async () => {
     const item = selectedItem;
     if (!item || eraseBusy) return;
+    // v1.8.3: con el motor Desactivado no hay nada que aplicar.
+    if (eraseEngine === "off") {
+      setNotice("Elige un motor de borrado (OpenCV o LaMa IA) para quitar lo pintado.");
+      return;
+    }
     const mask = eraseMasksRef.current.get(item.id);
     if (!mask || !maskHasStrokes(mask)) {
       setNotice("Pinta primero sobre la imagen lo que quieras quitar.");
@@ -834,6 +874,9 @@ export default function Home() {
   }, []);
 
   // Al cambiar de imagen con el pincel activo, preparar su máscara.
+  // v1.8.3: se observa también el ancho (misma carrera que en borrado:
+  // abrir la sección mientras la imagen se decodifica dejaba la máscara
+  // sin crear y el pincel no pintaba).
   useEffect(() => {
     if (!blurActive) return;
     const item = selectedItem;
@@ -843,10 +886,15 @@ export default function Home() {
       setBlurMaskVersion((v) => v + 1);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [previewSelectedId, blurActive]);
+  }, [previewSelectedId, blurActive, selectedItem?.width]);
 
   const handleBlurActiveChange = useCallback(
     (active: boolean) => {
+      // v1.8.3: sin la casilla de desenfoque, el pincel no se activa.
+      if (active && !blurEnabled) {
+        setBlurActive(false);
+        return;
+      }
       setBlurActive(active);
       // Solo un modo de pintado activo a la vez.
       if (active) setEraseActive(false);
@@ -856,12 +904,17 @@ export default function Home() {
         setBlurMaskVersion((v) => v + 1);
       }
     },
-    [selectedItem, getBlurMask],
+    [selectedItem, getBlurMask, blurEnabled],
   );
 
   const handleBlurApply = useCallback(async () => {
     const item = selectedItem;
     if (!item || blurBusy) return;
+    // v1.8.3: sin la casilla de desenfoque, no se aplica nada.
+    if (!blurEnabled) {
+      setNotice("Activa la casilla «Habilitar desenfoque» para aplicar el desenfoque.");
+      return;
+    }
     const mask = blurMasksRef.current.get(item.id);
     if (!mask || !maskHasStrokes(mask)) {
       setNotice("Pinta primero sobre la imagen la zona que quieras desenfocar.");
@@ -896,7 +949,7 @@ export default function Home() {
     } finally {
       setBlurBusy(false);
     }
-  }, [selectedItem, blurBusy, blurRadius]);
+  }, [selectedItem, blurBusy, blurRadius, blurEnabled]);
 
   const handleBlurClearMask = useCallback(() => {
     const item = selectedItem;
@@ -910,6 +963,12 @@ export default function Home() {
     ? (blurMasksRef.current.get(selectedItem.id) ?? null)
     : null;
   const blurProps = {
+    enabled: blurEnabled,
+    onEnabledChange: (enabled: boolean) => {
+      setBlurEnabled(enabled);
+      // Al desactivar, se apaga el pincel.
+      if (!enabled) setBlurActive(false);
+    },
     active: blurActive,
     onActiveChange: handleBlurActiveChange,
     mode: blurMode,
@@ -938,6 +997,11 @@ export default function Home() {
   const handleSuperresApply = useCallback(async () => {
     const item = selectedItem;
     if (!item || superresBusy || !superresAvailable) return;
+    // v1.8.3: sin el interruptor, no se aplica nada ni se descarga el modelo.
+    if (!superresEnabled) {
+      setNotice("Activa el interruptor «Habilitar súper-resolución» para aplicarla.");
+      return;
+    }
     setSuperresBusy(true);
     try {
       // El modelo se descarga solo al pulsar Aplicar (nunca al abrir la sección).
@@ -966,16 +1030,20 @@ export default function Home() {
     } finally {
       setSuperresBusy(false);
     }
-  }, [selectedItem, superresBusy, superresAvailable, superresStatus.state, superresScale]);
+  }, [selectedItem, superresBusy, superresAvailable, superresStatus.state, superresScale, superresEnabled]);
 
   const handleSuperresRetry = useCallback(() => {
+    // v1.8.3: sin el interruptor, no se descarga el modelo.
+    if (!superresEnabled) return;
     resetSuperres();
     ensureSuperres().catch(() => {
       // El error queda en el status y se muestra en el panel.
     });
-  }, []);
+  }, [superresEnabled]);
 
   const superresProps = {
+    enabled: superresEnabled,
+    onEnabledChange: (enabled: boolean) => setSuperresEnabled(enabled),
     scale: superresScale,
     onScaleChange: setSuperresScale,
     status: superresStatus,
@@ -1077,6 +1145,47 @@ export default function Home() {
     },
     [selectedItem],
   );
+
+  /** Mover (v1.8.3): desplaza la zona del recorte por proporción de la
+      imagen seleccionada; se aplica al procesar (cropSource) y se ve en
+      la preview, que regenera con editedVersion. */
+  const handleCropOffsetChange = useCallback(
+    (offset: { x: number; y: number }) => {
+      const item = selectedItem;
+      if (!item) return;
+      setItems((prev) =>
+        prev.map((i) =>
+          i.id === item.id
+            ? {
+                ...i,
+                ...staleResultFields(i),
+                cropOffset: offset,
+                editedVersion: (i.editedVersion ?? 0) + 1,
+              }
+            : i,
+        ),
+      );
+      setSummary(null);
+      setNotice(
+        `↔️ Recorte desplazado en ${item.file.name}. Pulsa Iniciar para procesarla con los ajustes actuales.`,
+      );
+    },
+    [selectedItem],
+  );
+
+  // v1.8.3: al cambiar la proporción de recorte, el desplazamiento
+  // anterior (fracción del hueco de otra proporción) se descarta y el
+  // recorte vuelve a centrarse.
+  const prevCropRef = useRef(settings.crop);
+  useEffect(() => {
+    if (prevCropRef.current === settings.crop) return;
+    prevCropRef.current = settings.crop;
+    setItems((prev) =>
+      prev.some((i) => i.cropOffset)
+        ? prev.map((i) => (i.cropOffset ? { ...i, cropOffset: null } : i))
+        : prev,
+    );
+  }, [settings.crop]);
 
   /* ---------- Reordenar, pegar y PDF ---------- */
 
@@ -1489,6 +1598,7 @@ export default function Home() {
               eraseMode={eraseMode}
               onMaskChange={setEraseHasMask}
               onFreeCropChange={handleFreeCropChange}
+              onCropOffsetChange={handleCropOffsetChange}
               watermarkLogo={watermarkLogoCanvas}
               blurActive={blurActive}
               blurMask={currentBlurMask}
@@ -1561,6 +1671,7 @@ export default function Home() {
             onPdfLayoutChange={setPdfLayout}
             metadataSettings={settings.metadata}
             onToggleMetaSelected={handleToggleMetaSelected}
+            metaPulse={metaPulse}
             onShowMetadata={handleShowMetadata}
             onCopyImage={handleCopyImage}
             historyEntries={historyEntries}
@@ -1696,6 +1807,7 @@ export default function Home() {
                   onPdfLayoutChange={setPdfLayout}
                   metadataSettings={settings.metadata}
                   onToggleMetaSelected={handleToggleMetaSelected}
+                  metaPulse={metaPulse}
                   onShowMetadata={handleShowMetadata}
                   onCopyImage={handleCopyImage}
                   historyEntries={historyEntries}
@@ -1762,6 +1874,7 @@ export default function Home() {
                       eraseMode={eraseMode}
                       onMaskChange={setEraseHasMask}
                       onFreeCropChange={handleFreeCropChange}
+                      onCropOffsetChange={handleCropOffsetChange}
                       watermarkLogo={watermarkLogoCanvas}
                       blurActive={blurActive}
                       blurMask={currentBlurMask}

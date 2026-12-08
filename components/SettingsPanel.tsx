@@ -1452,13 +1452,19 @@ export default function SettingsPanel({
             />
             <span>Todas las imágenes</span>
           </label>
+          {/* v1.8.6: el pulso se dispara en onChange (cubre círculo, etiqueta
+              y teclado al cambiar de verdad el alcance) y se mantiene en
+              onClick para el re-clic ya seleccionado, donde no hay change. */}
           <label className="flex items-start gap-2 text-sm text-slate-700">
             <input
               type="radio"
               name="metadata-scope"
               disabled={disabled}
               checked={meta.scope === "seleccionadas"}
-              onChange={() => set({ metadata: { ...meta, scope: "seleccionadas" } })}
+              onChange={() => {
+                set({ metadata: { ...meta, scope: "seleccionadas" } });
+                onMetaScopePulse?.();
+              }}
               onClick={() => onMetaScopePulse?.()}
               className="mt-0.5 accent-cyan-600"
             />

@@ -94,12 +94,20 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
   // check en cada una.
   const [pulsing, setPulsing] = useState(false);
   useEffect(() => {
-    if (!metaPulse || metadata?.scope !== "seleccionadas") return;
+    // v1.8.6: el alcance también es dependencia. Un incremento de metaPulse
+    // que llegue antes de que el cambio de alcance se confirme ya no se
+    // pierde: al llegar el cambio, el efecto vuelve a correr y dispara el
+    // pulso. Al salir de «seleccionadas» se apaga el pulso para que la clase
+    // no quede puesta y un pulso posterior sí reinicie la animación.
+    if (!metaPulse || metadata?.scope !== "seleccionadas") {
+      setPulsing(false);
+      return;
+    }
     setPulsing(true);
     const timer = setTimeout(() => setPulsing(false), 2800);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [metaPulse]);
+  }, [metaPulse, metadata?.scope]);
   if (items.length === 0) return null;
   return (
     <section className="mt-4">

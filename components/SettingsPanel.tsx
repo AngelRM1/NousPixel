@@ -84,6 +84,8 @@ interface Props {
   onWatermarkLogoChange?: (file: File | null) => void;
   /** Imágenes marcadas para el alcance «Solo seleccionadas» de Metadatos. */
   scopeSelectedCount?: number;
+  /** Dispara el pulso de las tarjetas al pulsar «Solo seleccionadas» aunque ya estuviera seleccionado (v1.8.5). */
+  onMetaScopePulse?: () => void;
   /** Pincel de desenfoque: todo el estado lo lleva page.tsx. */
   blur?: {
     /** v1.8.3: sin esta casilla, la sección no aplica nada. */
@@ -230,7 +232,7 @@ export function Section({
   const [open, setOpen] = useState(false);
   return (
     <details
-      className={`mt-5 rounded-xl border px-4 py-3 ${
+      className={`mt-5 rounded-xl border px-3 py-3 ${
         accent
           ? "np-active-border"
           : configured
@@ -300,6 +302,7 @@ export default function SettingsPanel({
   watermarkLogo = null,
   onWatermarkLogoChange,
   scopeSelectedCount = 0,
+  onMetaScopePulse,
   blur,
   superres,
 }: Props) {
@@ -945,7 +948,7 @@ export default function SettingsPanel({
         configured={fitSquareConfigured}
         onReset={() => set({ fitSquare: { enabled: false, size: 1080, background: "blur", color: "#ffffff", mode: "completa", position: "centro" } })}
       >
-        <div className="flex items-start gap-3 text-sm text-slate-700">
+        <div className="flex items-start gap-2 text-sm text-slate-700">
           <ToggleSwitch
             checked={settings.fitSquare.enabled}
             onChange={(enabled) =>
@@ -955,7 +958,7 @@ export default function SettingsPanel({
             label="Encajar en un lienzo cuadrado"
           />
           <span>
-            <span className="whitespace-nowrap">Encajar en un lienzo cuadrado</span>
+            <span className="text-xs whitespace-nowrap">Encajar en un lienzo cuadrado</span>
             <span className="block text-xs text-slate-500">
               Para redes sociales: la imagen queda centrada, sin estirar, en un cuadrado
               (se escala hacia abajo, nunca hacia arriba).
@@ -1097,14 +1100,14 @@ export default function SettingsPanel({
           set({ watermark: { enabled: false, mode: "texto", text: "", opacity: 0.6, size: 24, position: "inf-der", logoScale: 25, grid: { enabled: false, cols: 3, rows: 3 } } })
         }
       >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <ToggleSwitch
             checked={wm.enabled}
             onChange={(enabled) => set({ watermark: { ...wm, enabled } })}
             disabled={disabled}
             label="Añadir marca de agua"
           />
-          <span className="text-sm font-semibold whitespace-nowrap text-slate-700">Añadir marca de agua</span>
+          <span className="text-xs font-semibold whitespace-nowrap text-slate-700">Añadir marca de agua</span>
         </div>
         {wm.enabled && (
           <div className="mt-3 space-y-3">
@@ -1456,6 +1459,7 @@ export default function SettingsPanel({
               disabled={disabled}
               checked={meta.scope === "seleccionadas"}
               onChange={() => set({ metadata: { ...meta, scope: "seleccionadas" } })}
+              onClick={() => onMetaScopePulse?.()}
               className="mt-0.5 accent-cyan-600"
             />
             <span>
@@ -1475,7 +1479,7 @@ export default function SettingsPanel({
         configured={frameConfigured}
         onReset={() => set({ frame: { enabled: false, color: "#ffffff", width: 8, radius: 0 } })}
       >
-        <div className="flex items-start gap-3 text-sm text-slate-700">
+        <div className="flex items-start gap-2 text-sm text-slate-700">
           <ToggleSwitch
             checked={settings.frame.enabled}
             onChange={(enabled) => set({ frame: { ...settings.frame, enabled } })}
@@ -1483,7 +1487,7 @@ export default function SettingsPanel({
             label="Añadir marco y esquinas redondeadas"
           />
           <span>
-            <span className="whitespace-nowrap">Añadir marco y esquinas redondeadas</span>
+            <span className="text-xs whitespace-nowrap">Añadir marco y esquinas redondeadas</span>
             <span className="block text-xs text-slate-500">
               Se aplica al final, sobre la imagen ya procesada.
             </span>
@@ -1575,7 +1579,7 @@ export default function SettingsPanel({
         accent={settings.removeBackground && processing}
         onReset={() => set({ removeBackground: false, bgFillColor: null })}
       >
-        <div className="flex items-start gap-3 text-sm text-slate-700">
+        <div className="flex items-start gap-2 text-sm text-slate-700">
           <ToggleSwitch
             checked={settings.removeBackground}
             onChange={(checked) => set({ removeBackground: checked })}
@@ -1583,7 +1587,7 @@ export default function SettingsPanel({
             label="Quitar el fondo automáticamente"
           />
           <span>
-            <span className="whitespace-nowrap">
+            <span className="text-xs whitespace-nowrap">
               Quitar el fondo automáticamente{" "}
               <span
                 className="text-amber-500"
@@ -2041,7 +2045,7 @@ export default function SettingsPanel({
               Pinta la zona a difuminar sobre la vista previa; solo esa zona se desenfoca.
             </p>
             {/* v1.8.3: sin esta casilla, la sección no aplica nada. */}
-            <div className="mt-3 flex items-start gap-3 text-sm text-slate-700">
+            <div className="mt-3 flex items-start gap-2 text-sm text-slate-700">
               <ToggleSwitch
                 checked={blur.enabled}
                 onChange={(enabled) => blur.onEnabledChange(enabled)}
@@ -2049,7 +2053,7 @@ export default function SettingsPanel({
                 label="Habilitar desenfoque"
               />
               <span>
-                <span className="whitespace-nowrap">Habilitar desenfoque</span>
+                <span className="text-xs whitespace-nowrap">Habilitar desenfoque</span>
                 <span className="block text-xs text-slate-500">
                   Sin este interruptor, no se puede pintar ni aplicar el desenfoque.
                 </span>
@@ -2171,7 +2175,7 @@ export default function SettingsPanel({
               imagen no debe pasar de 1024 px de lado.
             </p>
             {/* v1.8.3: sin este interruptor, la sección no aplica nada ni descarga el modelo. */}
-            <div className="mt-3 flex items-start gap-3 text-sm text-slate-700">
+            <div className="mt-3 flex items-start gap-2 text-sm text-slate-700">
               <ToggleSwitch
                 checked={superres.enabled}
                 onChange={(enabled) => superres.onEnabledChange(enabled)}
@@ -2179,7 +2183,7 @@ export default function SettingsPanel({
                 label="Habilitar súper-resolución"
               />
               <span>
-                <span className="whitespace-nowrap">Habilitar súper-resolución</span>
+                <span className="text-xs whitespace-nowrap">Habilitar súper-resolución</span>
                 <span className="block text-xs text-slate-500">
                   Sin este interruptor, no se aplica nada ni se descarga el modelo.
                 </span>

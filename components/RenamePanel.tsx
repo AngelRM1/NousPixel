@@ -39,7 +39,7 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
       configured={rename.enabled}
       onReset={() => onChange({ ...settings, rename: { ...DEFAULT_SETTINGS.rename } })}
     >
-      <div className="flex items-start gap-3 text-sm text-slate-700">
+      <div className="flex items-start gap-2 text-sm text-slate-700">
         <ToggleSwitch
           checked={rename.enabled}
           onChange={(enabled) => setRename({ enabled })}
@@ -47,7 +47,7 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
           label="Renombrar las imágenes procesadas"
         />
         <span>
-          <span className="whitespace-nowrap">Renombrar las imágenes procesadas</span>
+          <span className="text-xs whitespace-nowrap">Renombrar las imágenes procesadas</span>
           <span className="block text-xs text-slate-500">
             Desactivado por defecto: se conserva el nombre original de cada archivo.
           </span>

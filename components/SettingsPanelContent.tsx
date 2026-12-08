@@ -47,6 +47,8 @@ interface Props {
   onWatermarkLogoChange?: (file: File | null) => void;
   /** Imágenes marcadas para el alcance «Solo seleccionadas» de Metadatos. */
   scopeSelectedCount?: number;
+  /** Dispara el pulso de las tarjetas al pulsar «Solo seleccionadas», aunque ya estuviera seleccionado (v1.8.5). */
+  onMetaScopePulse?: () => void;
   /** Pincel de desenfoque (lo lleva page.tsx; se reenvía tal cual). */
   blur?: {
     /** v1.8.3: sin esta casilla, la sección no aplica nada. */
@@ -102,12 +104,13 @@ export default function SettingsPanelContent({
   watermarkLogo,
   onWatermarkLogoChange,
   scopeSelectedCount,
+  onMetaScopePulse,
   blur,
   superres,
   onHide,
 }: Props) {
   return (
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
+      <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto p-3 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-2">
         {onHide && (
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-lg font-bold text-slate-900">⚙️ Ajustes</h2>
@@ -148,6 +151,7 @@ export default function SettingsPanelContent({
                 watermarkLogo={watermarkLogo}
                 onWatermarkLogoChange={onWatermarkLogoChange}
                 scopeSelectedCount={scopeSelectedCount}
+                onMetaScopePulse={onMetaScopePulse}
                 blur={blur}
                 superres={superres}
               />

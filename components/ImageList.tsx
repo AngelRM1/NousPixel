@@ -206,7 +206,7 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
                   <p className="mt-1 text-xs text-slate-400">{STATUS_LABEL[item.status]}</p>
                   {metaBadge && (
                     <p className="mt-1">
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-slate-600">
                         🏷️ {metaBadge}
                       </span>
                     </p>

@@ -1,6 +1,7 @@
 "use client";
 
 import { DEFAULT_SETTINGS, type EditorSettings, type SequenceType } from "@/lib/types";
+import { Section } from "@/components/SettingsPanel";
 import ToggleSwitch from "@/components/ToggleSwitch";
 
 interface Props {
@@ -24,30 +25,21 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
   const setRename = (patch: Partial<EditorSettings["rename"]>) =>
     onChange({ ...settings, rename: { ...rename, ...patch } });
 
+  // v1.8.4: sección estándar como el resto (Section): flecha, icono y
+  // título; descriptor ≤5 palabras; «● Configurado» y «↺ Por defecto»
+  // SOLO cuando está habilitado (antes «Por defecto» salía siempre y se
+  // recortaba a «↺ Por defect» con el badge presente: la fila propia
+  // `flex items-center` apretaba el botón contra el borde derecho del
+  // panel; en Section, badge y botón van en su propia fila con sitio).
+  // Se renderiza al final del panel de ajustes (SettingsPanelContent).
   return (
-    <section
-      className={`mt-6 rounded-2xl border p-5 shadow-sm ${
-        rename.enabled ? "border-cyan-400 bg-cyan-50/50" : "border-slate-200 bg-white"
-      }`}
+    <Section
+      title="✏️ Renombrar por lote"
+      hint="Desactivado por defecto"
+      configured={rename.enabled}
+      onReset={() => onChange({ ...settings, rename: { ...DEFAULT_SETTINGS.rename } })}
     >
-      <div className="flex items-center">
-        <h2 className="text-lg font-bold text-slate-900">✏️ Renombrar por lote</h2>
-        {rename.enabled && (
-          <span className="ml-2 shrink-0 rounded-full bg-cyan-600 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-white">
-            ● Configurado
-          </span>
-        )}
-        <button
-          type="button"
-          onClick={() => onChange({ ...settings, rename: { ...DEFAULT_SETTINGS.rename } })}
-          disabled={disabled}
-          title="Volver al valor por defecto: no renombrar, se conserva el nombre original"
-          className="ml-2 shrink-0 rounded-lg px-2 py-0.5 text-xs font-bold text-cyan-700 hover:bg-cyan-50 disabled:opacity-50"
-        >
-          ↺ Por defecto
-        </button>
-      </div>
-      <div className="mt-3 flex items-start gap-3 text-sm text-slate-700">
+      <div className="flex items-start gap-3 text-sm text-slate-700">
         <ToggleSwitch
           checked={rename.enabled}
           onChange={(enabled) => setRename({ enabled })}
@@ -55,7 +47,7 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
           label="Renombrar las imágenes procesadas"
         />
         <span>
-          Renombrar las imágenes procesadas
+          <span className="whitespace-nowrap">Renombrar las imágenes procesadas</span>
           <span className="block text-xs text-slate-500">
             Desactivado por defecto: se conserva el nombre original de cada archivo.
           </span>
@@ -174,6 +166,6 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
           ) : null}
         </div>
       )}
-    </section>
+    </Section>
   );
 }

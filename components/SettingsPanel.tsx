@@ -197,7 +197,11 @@ function ConfiguredBadge() {
   );
 }
 
-function Section({
+/** Sección desplegable estándar del panel (v1.8.3): fila 1 flecha +
+    icono + título, fila 2 descriptor ≤5 palabras, fila 3 «● Configurado»
+    y «↺ Por defecto» solo si hay configuración activa. Exportado para
+    que Renombrar por lote lo use igual que el resto (v1.8.4). */
+export function Section({
   title,
   hint,
   onToggle,
@@ -268,7 +272,7 @@ function Section({
                   }
                 }}
                 title="Volver al valor por defecto: esta sección no tocará la imagen"
-                className="rounded-lg px-2 py-0.5 text-xs font-bold text-cyan-700 hover:bg-cyan-50 hover:underline"
+                className="shrink-0 rounded-lg px-2 py-0.5 text-xs font-bold whitespace-nowrap text-cyan-700 hover:bg-cyan-50 hover:underline"
               >
                 ↺ Por defecto
               </span>
@@ -951,7 +955,7 @@ export default function SettingsPanel({
             label="Encajar en un lienzo cuadrado"
           />
           <span>
-            Encajar en un lienzo cuadrado
+            <span className="whitespace-nowrap">Encajar en un lienzo cuadrado</span>
             <span className="block text-xs text-slate-500">
               Para redes sociales: la imagen queda centrada, sin estirar, en un cuadrado
               (se escala hacia abajo, nunca hacia arriba).
@@ -1100,7 +1104,7 @@ export default function SettingsPanel({
             disabled={disabled}
             label="Añadir marca de agua"
           />
-          <span className="text-sm font-semibold text-slate-700">Añadir marca de agua</span>
+          <span className="text-sm font-semibold whitespace-nowrap text-slate-700">Añadir marca de agua</span>
         </div>
         {wm.enabled && (
           <div className="mt-3 space-y-3">
@@ -1479,7 +1483,7 @@ export default function SettingsPanel({
             label="Añadir marco y esquinas redondeadas"
           />
           <span>
-            Añadir marco y esquinas redondeadas
+            <span className="whitespace-nowrap">Añadir marco y esquinas redondeadas</span>
             <span className="block text-xs text-slate-500">
               Se aplica al final, sobre la imagen ya procesada.
             </span>
@@ -1579,14 +1583,16 @@ export default function SettingsPanel({
             label="Quitar el fondo automáticamente"
           />
           <span>
-            Quitar el fondo automáticamente{" "}
-            <span
-              className="text-amber-500"
-              title="IA en el navegador"
-              role="img"
-              aria-label="IA en el navegador"
-            >
-              ★
+            <span className="whitespace-nowrap">
+              Quitar el fondo automáticamente{" "}
+              <span
+                className="text-amber-500"
+                title="IA en el navegador"
+                role="img"
+                aria-label="IA en el navegador"
+              >
+                ★
+              </span>
             </span>
             <span className="block text-xs text-slate-500">
               La IA detecta el sujeto y quita el fondo en tu navegador, sin subir la
@@ -1706,7 +1712,7 @@ export default function SettingsPanel({
 
       <Section
         title="🧹 Quitar elementos"
-        hint="Pinta sobre lo que quieras borrar"
+        hint="Pinta lo que quieras borrar"
         configured={eraseConfigured}
         onReset={() => {
           // Por defecto (v1.8.3): sin máscara, motor Desactivado, pincel
@@ -2043,7 +2049,7 @@ export default function SettingsPanel({
                 label="Habilitar desenfoque"
               />
               <span>
-                Habilitar desenfoque
+                <span className="whitespace-nowrap">Habilitar desenfoque</span>
                 <span className="block text-xs text-slate-500">
                   Sin este interruptor, no se puede pintar ni aplicar el desenfoque.
                 </span>
@@ -2173,7 +2179,7 @@ export default function SettingsPanel({
                 label="Habilitar súper-resolución"
               />
               <span>
-                Habilitar súper-resolución
+                <span className="whitespace-nowrap">Habilitar súper-resolución</span>
                 <span className="block text-xs text-slate-500">
                   Sin este interruptor, no se aplica nada ni se descarga el modelo.
                 </span>

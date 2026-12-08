@@ -22,6 +22,10 @@ interface ToggleSwitchProps {
  * degradado y una palomita ✓ también en degradado; desactivado, la
  * perilla va a la izquierda, el borde es gris y no hay palomita.
  *
+ * v1.8.4: tamaño reducido a ~20 px de alto (h-5 w-9, perilla 16 px) para
+ * que el interruptor y su texto quepan en una sola línea junto a la
+ * etiqueta de la sección.
+ *
  * Sustituye a los checks que habilitan secciones (desenfoque,
  * súper-resolución, quitar fondo, marca de agua, marco, encajar en
  * cuadrado, renombrar por lote). Los checks de opciones dentro de una
@@ -39,18 +43,18 @@ export default function ToggleSwitch({ checked, onChange, disabled, label, title
       title={title ?? label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-9 w-16 shrink-0 rounded-full transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600 disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`relative h-5 w-9 shrink-0 rounded-full transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-600 disabled:cursor-not-allowed disabled:opacity-50 ${
         checked ? "np-switch-track-on" : "np-switch-track-off"
       }`}
     >
       <span
         aria-hidden
-        className={`absolute top-1/2 left-0 flex h-[30px] w-[30px] -translate-y-1/2 items-center justify-center rounded-full transition-transform duration-200 ${
-          checked ? "np-switch-knob-on translate-x-[28px]" : "np-switch-knob-off translate-x-0"
+        className={`absolute top-1/2 left-0 flex h-4 w-4 -translate-y-1/2 items-center justify-center rounded-full transition-transform duration-200 ${
+          checked ? "np-switch-knob-on translate-x-[20px]" : "np-switch-knob-off translate-x-0"
         }`}
       >
         {checked && (
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+          <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden>
             <defs>
               <linearGradient id={gradientId} x1="0" y1="0" x2="16" y2="0" gradientUnits="userSpaceOnUse">
                 <stop stopColor="#2563eb" />

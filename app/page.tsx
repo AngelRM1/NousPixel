@@ -1709,6 +1709,7 @@ export default function Home() {
             watermarkLogo={watermarkLogo}
             onWatermarkLogoChange={handleWatermarkLogoChange}
             scopeSelectedCount={scopeSelectedCount}
+            onMetaScopePulse={() => setMetaPulse((v) => v + 1)}
             blur={blurProps}
             superres={superresProps}
             onHide={() => setRightOpen(false)}
@@ -1842,6 +1843,7 @@ export default function Home() {
                   watermarkLogo={watermarkLogo}
                   onWatermarkLogoChange={handleWatermarkLogoChange}
                   scopeSelectedCount={scopeSelectedCount}
+                  onMetaScopePulse={() => setMetaPulse((v) => v + 1)}
                   blur={blurProps}
                   superres={superresProps}
                 />

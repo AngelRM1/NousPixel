@@ -9,7 +9,7 @@
  * - En activate se borran las cachés con otro nombre.
  * Subir CACHE_NAME en cada versión con cambios de estáticos.
  */
-const CACHE_NAME = "nouspixel-v1.8.3";
+const CACHE_NAME = "nouspixel-v1.8.4";
 const STATIC_CACHE_URLS = ["/", "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {

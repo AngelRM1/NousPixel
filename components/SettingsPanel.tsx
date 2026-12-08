@@ -1461,6 +1461,20 @@ export default function SettingsPanel({
           <label
             className="flex items-start gap-2 text-sm text-slate-700"
             onClick={() => onMetaScopePulse?.()}
+            onKeyDown={(e) => {
+              // v1.8.8: Espacio/Intro en un radio ya marcado no dispara
+              // click en todos los navegadores/entornos, así que el
+              // re-clic por teclado no llegaba al pulso (la revisión de
+              // v1.8.7 lo midió en plano tras desvanecerse). Dispararlo
+              // directamente. Solo cuando ya es «seleccionadas»: si aún es
+              // «todas», Espacio debe conservar su comportamiento nativo
+              // (seleccionar el radio; el pulso llega por onChange) y
+              // preventDefault lo rompería.
+              if ((e.key === " " || e.key === "Enter") && meta.scope === "seleccionadas") {
+                e.preventDefault();
+                onMetaScopePulse?.();
+              }
+            }}
           >
             <input
               type="radio"

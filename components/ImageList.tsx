@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatBytes, savedPercent, type ImageItem, type MetadataSettings } from "@/lib/types";
 
 interface Props {
@@ -92,41 +92,53 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
   // v1.8.3: al elegir el alcance «Solo seleccionadas» de Metadatos, las
   // tarjetas parpadean unos segundos para mostrar que se habilitó un
   // check en cada una.
-  const [pulsing, setPulsing] = useState(false);
+  //
+  // v1.8.8: el pulso se anima con la Web Animations API (element.animate)
+  // directamente sobre cada tarjeta, en vez de con la clase CSS
+  // np-meta-pulse. Causa raíz del fallo de v1.8.7 (verificado en código):
+  // el reinicio quitaba la clase con setPulsing(false) y la volvía a poner
+  // tras un doble requestAnimationFrame, pero nada garantiza que React
+  // confirme el render sin la clase antes de que los rAF disparen: los
+  // callbacks de rAF corren antes del pintado y el commit de React no está
+  // sincronizado con ellos, así que falso→verdadero podía agruparse en un
+  // solo commit, la clase nunca salía del DOM y la animación CSS finita
+  // (0.9s ease-in-out 3) no se reiniciaba — el pulso moría en el horario
+  // del primer clic, tal como midió la revisión de v1.8.7. El doble
+  // incremento (onClick del <label> + onClick del <input>) lo agravaba: la
+  // limpieza de la segunda corrida del efecto cancelaba el raf1 de la
+  // primera antes de disparar. Con animate() no existe esa secuencia: cada
+  // llamada crea y arranca una animación nueva de forma síncrona sobre el
+  // nodo ya montado, sin depender de commits, pintados ni rAF, y la
+  // limpieza cancela explícitamente la anterior. Un re-disparo dentro de
+  // la ventana cancela el pulso en curso y arranca otro de 2,7 s.
+  // Los fotogramas copian el @keyframes np-meta-pulse que había en
+  // globals.css (anillo violeta de 6 px, rgba(139, 92, 246, 0.6)).
+  const cardRefs = useRef(new Map<string, HTMLLIElement>());
   useEffect(() => {
-    // v1.8.6: el alcance también es dependencia. Un incremento de metaPulse
-    // que llegue antes de que el cambio de alcance se confirme ya no se
-    // pierde: al llegar el cambio, el efecto vuelve a correr y dispara el
-    // pulso. Al salir de «seleccionadas» se apaga el pulso para que la clase
-    // no quede puesta y un pulso posterior sí reinicie la animación.
-    if (!metaPulse || metadata?.scope !== "seleccionadas") {
-      setPulsing(false);
-      return;
-    }
-    // v1.8.7: reiniciar la animación aunque ya estuviera pulsando. Si el
-    // re-clic llega dentro de los 2,8 s del pulso anterior, setPulsing(true)
-    // sería un no-op y la clase np-meta-pulse nunca saldría, así que la
-    // animación CSS finita (0.9s ease-in-out 3) no se reiniciaría. Se quita
-    // la clase y se vuelve a poner tras un fotograma (doble rAF, como el
-    // pintado previo a la inferencia): así el fotograma sin la clase sí se
-    // pinta y la animación arranca de nuevo. Sin key en la lista: no se
-    // resetea el estado de comparación/arrastre.
-    setPulsing(false);
-    let raf2 = 0;
-    let off: ReturnType<typeof setTimeout> | undefined;
-    const raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
-        setPulsing(true);
-        off = setTimeout(() => setPulsing(false), 2800);
-      });
+    // Al salir de «seleccionadas» la limpieza de la corrida anterior ya
+    // canceló las animaciones en curso; aquí solo se evita arrancar otras.
+    if (!metaPulse || metadata?.scope !== "seleccionadas") return;
+    const anims: Animation[] = [];
+    cardRefs.current.forEach((el) => {
+      const anim = el.animate(
+        [
+          { boxShadow: "0 0 0 0 rgba(139, 92, 246, 0)", offset: 0 },
+          { boxShadow: "0 0 0 6px rgba(139, 92, 246, 0.6)", offset: 0.5 },
+          { boxShadow: "0 0 0 0 rgba(139, 92, 246, 0)", offset: 1 },
+        ],
+        { duration: 900, easing: "ease-in-out", iterations: 3 },
+      );
+      anims.push(anim);
     });
     return () => {
-      cancelAnimationFrame(raf1);
-      cancelAnimationFrame(raf2);
-      if (off) clearTimeout(off);
+      anims.forEach((a) => a.cancel());
     };
+    // items.length: una tarjeta que se añade en mitad de un pulso también
+    // recibe la animación (la corrida se reinicia para todas, sin efecto
+    // visible distinto). Los cambios de estado durante el procesado no
+    // tocan la longitud, así que no hay re-disparos espurios en un lote.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [metaPulse, metadata?.scope]);
+  }, [metaPulse, metadata?.scope, items.length]);
   if (items.length === 0) return null;
   return (
     <section className="mt-4">
@@ -156,6 +168,10 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
           return (
             <li
               key={item.id}
+              ref={(el) => {
+                if (el) cardRefs.current.set(item.id, el);
+                else cardRefs.current.delete(item.id);
+              }}
               draggable={!disabled && !!onReorder}
               onClick={() => onSelect?.(item.id)}
               title={`Ver ${item.file.name} en la vista previa`}
@@ -188,7 +204,7 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
                 dragOverId === item.id || item.id === selectedId
                   ? "border-cyan-600 ring-2 ring-cyan-300"
                   : "border-slate-200"
-              } ${dragId === item.id ? "opacity-50" : ""}${pulsing ? " np-meta-pulse" : ""}`}
+              } ${dragId === item.id ? "opacity-50" : ""}`}
             >
               <div className="flex gap-4">
                 {items.length > 1 && (

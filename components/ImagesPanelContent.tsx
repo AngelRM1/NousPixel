@@ -50,6 +50,10 @@ interface Props {
   /** Ajustes de metadatos (insignia y checkbox de alcance en la lista). */
   metadataSettings: MetadataSettings;
   onToggleMetaSelected: (id: string) => void;
+  /** Pulso en las tarjetas (v1.8.3): sube al elegir el alcance «Solo
+      seleccionadas» de Metadatos; las tarjetas parpadean para mostrar
+      que se habilitó un check en cada una. */
+  metaPulse?: number;
   /** Abre el visor de metadatos de una imagen. */
   onShowMetadata: (item: ImageItem) => void;
   /** Copia una imagen procesada al portapapeles como PNG. */
@@ -105,6 +109,7 @@ export default function ImagesPanelContent({
   onPdfLayoutChange,
   metadataSettings,
   onToggleMetaSelected,
+  metaPulse,
   onShowMetadata,
   onCopyImage,
   historyEntries,
@@ -152,7 +157,7 @@ export default function ImagesPanelContent({
 
         {items.length > 0 && (
           <>
-            <ImageList items={items} onRemove={onRemoveItem} disabled={processing} onReorder={onReorder} selectedId={selectedId} onSelect={onSelectImage} metadata={metadataSettings} onToggleMetaSelected={onToggleMetaSelected} onShowMetadata={onShowMetadata} onCopy={onCopyImage} />
+            <ImageList items={items} onRemove={onRemoveItem} disabled={processing} onReorder={onReorder} selectedId={selectedId} onSelect={onSelectImage} metadata={metadataSettings} onToggleMetaSelected={onToggleMetaSelected} metaPulse={metaPulse} onShowMetadata={onShowMetadata} onCopy={onCopyImage} />
 
             {/* Historial de procesados: debajo de la lista, colapsable. */}
             {historyAvailable ? (

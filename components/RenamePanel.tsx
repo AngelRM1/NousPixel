@@ -1,6 +1,7 @@
 "use client";
 
 import { DEFAULT_SETTINGS, type EditorSettings, type SequenceType } from "@/lib/types";
+import ToggleSwitch from "@/components/ToggleSwitch";
 
 interface Props {
   settings: EditorSettings;
@@ -46,13 +47,12 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
           ↺ Por defecto
         </button>
       </div>
-      <label className="mt-3 flex items-start gap-2 text-sm text-slate-700">
-        <input
-          type="checkbox"
-          disabled={disabled}
+      <div className="mt-3 flex items-start gap-3 text-sm text-slate-700">
+        <ToggleSwitch
           checked={rename.enabled}
-          onChange={(e) => setRename({ enabled: e.target.checked })}
-          className="mt-0.5 accent-cyan-600"
+          onChange={(enabled) => setRename({ enabled })}
+          disabled={disabled}
+          label="Renombrar las imágenes procesadas"
         />
         <span>
           Renombrar las imágenes procesadas
@@ -60,12 +60,12 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
             Desactivado por defecto: se conserva el nombre original de cada archivo.
           </span>
         </span>
-      </label>
+      </div>
 
       {rename.enabled && (
         <div className="mt-4 space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
+          <div className="flex gap-3">
+            <div className="min-w-0 flex-1">
               <label className={labelCls} htmlFor="nombre-base">
                 Nombre base
               </label>
@@ -84,7 +84,7 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
                 </p>
               )}
             </div>
-            <div>
+            <div className="w-36 shrink-0">
               <label className={labelCls} htmlFor="separador">
                 Separador
               </label>
@@ -93,16 +93,18 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
                 disabled={disabled}
                 className={`${selectCls} w-full`}
                 value={rename.separator}
-                onChange={(e) => setRename({ separator: e.target.value as "-" | "_" })}
+                onChange={(e) => setRename({ separator: e.target.value as "-" | "_" | "." | "" })}
               >
                 <option value="-">Guion (-)</option>
                 <option value="_">Guion bajo (_)</option>
+                <option value=".">Punto (.)</option>
+                <option value="">Junto</option>
               </select>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
+          <div className="flex gap-3">
+            <div className="min-w-0 flex-1">
               <label className={labelCls} htmlFor="consecutivo">
                 Tipo de consecutivo
               </label>
@@ -118,22 +120,8 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
                 <option value="romano">Romanos (I, II, III…)</option>
               </select>
             </div>
-            <div>
-              <label className={labelCls} htmlFor="inicio">
-                Iniciar desde
-              </label>
-              <input
-                id="inicio"
-                type="text"
-                disabled={disabled}
-                className={`${inputCls} w-full`}
-                placeholder={rename.sequence === "numerico" ? "Ej. 222" : rename.sequence === "alfabetico" ? "Ej. C" : "Ej. V"}
-                value={rename.start}
-                onChange={(e) => setRename({ start: e.target.value })}
-              />
-            </div>
             {rename.sequence === "numerico" && (
-              <div>
+              <div className="w-40 shrink-0">
                 <label className={labelCls} htmlFor="relleno">
                   Relleno con ceros
                 </label>
@@ -151,6 +139,20 @@ export default function RenamePanel({ settings, onChange, disabled, previewNames
                 </select>
               </div>
             )}
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="inicio">
+              Iniciar desde
+            </label>
+            <input
+              id="inicio"
+              type="text"
+              disabled={disabled}
+              className={`${inputCls} w-full`}
+              placeholder={rename.sequence === "numerico" ? "Ej. 222" : rename.sequence === "alfabetico" ? "Ej. C" : "Ej. V"}
+              value={rename.start}
+              onChange={(e) => setRename({ start: e.target.value })}
+            />
           </div>
 
           {previewError ? (

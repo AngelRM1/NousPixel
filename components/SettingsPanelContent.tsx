@@ -49,6 +49,9 @@ interface Props {
   scopeSelectedCount?: number;
   /** Pincel de desenfoque (lo lleva page.tsx; se reenvía tal cual). */
   blur?: {
+    /** v1.8.3: sin esta casilla, la sección no aplica nada. */
+    enabled: boolean;
+    onEnabledChange: (enabled: boolean) => void;
     active: boolean;
     onActiveChange: (open: boolean) => void;
     mode: "add" | "erase";
@@ -64,6 +67,8 @@ interface Props {
   };
   /** Super-resolución IA (la lleva page.tsx; se reenvía tal cual). */
   superres?: {
+    enabled: boolean;
+    onEnabledChange: (enabled: boolean) => void;
     scale: 2 | 4;
     onScaleChange: (scale: 2 | 4) => void;
     status: SuperresStatus;
@@ -132,6 +137,7 @@ export default function SettingsPanelContent({
                 settings={settings}
                 onChange={onSettingsChange}
                 disabled={processing}
+                processing={processing}
                 modelStatus={modelStatus}
                 erase={erase}
                 hasFreeCrop={items.some((i) => i.freeCrop)}
@@ -156,12 +162,6 @@ export default function SettingsPanelContent({
             />
 
             <div className="mt-4 border-t border-slate-200 pt-3 text-[11px] leading-relaxed text-slate-400">
-              <p>Tus imágenes nunca salen de tu dispositivo.</p>
-              <p className="mt-1">
-                Limitación conocida: Canvas no puede exportar GIF y AVIF depende del
-                navegador — si un formato no está soportado, esa imagen mostrará el error
-                sin romper el resto.
-              </p>
               <p className="mt-1">
                 Quitar fondo: modelo ISNet general-use int8 (ORMBG, Apache-2.0, de Qin et
                 al. 2022) · ONNX Runtime Web (MIT). Sin @imgly/background-removal ni RMBG

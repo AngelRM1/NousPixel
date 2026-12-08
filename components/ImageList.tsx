@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatBytes, savedPercent, type ImageItem, type MetadataSettings } from "@/lib/types";
 
 interface Props {
@@ -19,6 +19,10 @@ interface Props {
   metadata?: MetadataSettings;
   /** Alterna si la imagen entra en el alcance «Solo seleccionadas». */
   onToggleMetaSelected?: (id: string) => void;
+  /** Pulso en las tarjetas (v1.8.3): sube al elegir el alcance «Solo
+      seleccionadas» de Metadatos; las tarjetas parpadean para mostrar
+      que se habilitó un check en cada una. */
+  metaPulse?: number;
   /** Abre el visor de metadatos de la imagen (bajo demanda). */
   onShowMetadata?: (item: ImageItem) => void;
   /** Copia la imagen procesada al portapapeles como PNG. */
@@ -81,10 +85,21 @@ function CompareView({ item }: { item: ImageItem }) {
   );
 }
 
-export default function ImageList({ items, onRemove, disabled, onReorder, selectedId, onSelect, metadata, onToggleMetaSelected, onShowMetadata, onCopy }: Props) {
+export default function ImageList({ items, onRemove, disabled, onReorder, selectedId, onSelect, metadata, onToggleMetaSelected, metaPulse, onShowMetadata, onCopy }: Props) {
   const [compareId, setCompareId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
+  // v1.8.3: al elegir el alcance «Solo seleccionadas» de Metadatos, las
+  // tarjetas parpadean unos segundos para mostrar que se habilitó un
+  // check en cada una.
+  const [pulsing, setPulsing] = useState(false);
+  useEffect(() => {
+    if (!metaPulse || metadata?.scope !== "seleccionadas") return;
+    setPulsing(true);
+    const timer = setTimeout(() => setPulsing(false), 2800);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [metaPulse]);
   if (items.length === 0) return null;
   return (
     <section className="mt-4">
@@ -146,7 +161,7 @@ export default function ImageList({ items, onRemove, disabled, onReorder, select
                 dragOverId === item.id || item.id === selectedId
                   ? "border-cyan-600 ring-2 ring-cyan-300"
                   : "border-slate-200"
-              } ${dragId === item.id ? "opacity-50" : ""}`}
+              } ${dragId === item.id ? "opacity-50" : ""}${pulsing ? " np-meta-pulse" : ""}`}
             >
               <div className="flex gap-4">
                 {items.length > 1 && (

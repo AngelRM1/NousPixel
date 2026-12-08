@@ -1,5 +1,72 @@
 @import "tailwindcss";
 
+/* Lenguaje visual Stitch Loop (v1.8.9, solo visual): modo claro, fondo
+   gris cálido con escalón de superficies, radios grandes y suaves,
+   sombras casi ausentes, una sans del sistema + mono para etiquetas en
+   mayúscula, acentos índigo/lavanda/cian pálido. Sin descarga de fuentes
+   externas: la app es 100% en el navegador y funciona sin conexión, así
+   que la sans es la pila del sistema (aire geométrico/humanista según el
+   sistema: Segoe UI en Windows, San Francisco en macOS, Roboto en
+   Android) y las etiquetas usan ui-monospace del sistema. */
+@theme {
+  --color-np-page: #d9d9d9;
+  --color-np-panel: #e5e7ea;
+  --color-np-bar: #f3f3f6;
+  --color-np-ink: #0e0d13;
+  --color-np-body: #55565a;
+  --color-np-muted: #6b6b6e;
+  --color-np-faint: #8e8e93;
+  --color-np-line: #c9c9ce;
+  --color-np-indigo: #4f44e1;
+  --color-np-indigo-dark: #3e36b8;
+  --color-np-lavender: #b1aded;
+  --color-np-lavender-soft: #e9e7fb;
+  --color-np-lavender-mid: #dcd9f8;
+  --color-np-cyan: #a3d6e1;
+  --color-np-cyan-soft: #e3f2f5;
+  --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, "Liberation Mono", monospace;
+  /* Levante muy suave y difuso (lo máximo de sombra en este lenguaje). */
+  --shadow-soft: 0 1px 2px rgba(14, 13, 19, 0.04), 0 8px 24px rgba(14, 13, 19, 0.05);
+}
+
+@layer components {
+  /* Etiqueta de sección / rótulo de datos: mono en mayúscula, 12 px,
+     espaciado amplio. El color por defecto es cuerpo; las utilidades
+     text-* ganan (capa utilities) donde el rótulo va en tinta. */
+  .np-label {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-np-body);
+    line-height: 1.4;
+  }
+
+  /* Botón primario: pastilla negra sólida con texto blanco.
+     Deshabilitado: gris sólido #A9ADB2 con texto oscuro #26292D (≈6,5:1)
+     en vez de opacity-50, que dejaba el texto blanco casi ilegible. */
+  .np-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-np-ink px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#2a2930] disabled:cursor-not-allowed disabled:bg-[#a9adb2] disabled:text-[#26292d] disabled:opacity-100;
+  }
+
+  /* Botón héroe (acción principal «Iniciar»): pastilla con degradado
+     suave lavanda pálido → gris lavanda → cian pálido y texto oscuro.
+     Es la acción héroe de la app, por eso lleva el degradado distintivo
+     de Stitch Loop; el resto de primarios son negros sólidos. */
+  .np-btn-hero {
+    background: linear-gradient(120deg, #b1aded 0%, #c7c4e8 45%, #a3d6e1 100%);
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-base font-bold text-np-ink transition hover:brightness-[1.04] disabled:cursor-not-allowed disabled:bg-none disabled:bg-[#a9adb2] disabled:text-[#26292d] disabled:opacity-100;
+  }
+
+  /* Botón secundario (descargas, acciones): pastilla clara con texto
+     oscuro y borde fino. */
+  .np-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-np-line bg-white px-4 py-2.5 text-sm font-bold text-np-ink transition hover:bg-np-bar disabled:cursor-not-allowed disabled:border-np-line disabled:bg-[#d8d9dc] disabled:text-[#55565a] disabled:opacity-100;
+  }
+}
+
 /* Cursor de mano en todos los botones (v1.7.3): Tailwind 4 deja los
    botones con cursor: default por preflight. La regla vive en @layer base
    para que las utilidades disabled:cursor-not-allowed sigan ganando en los
@@ -18,7 +85,7 @@
 select.np-select {
   appearance: none;
   -webkit-appearance: none;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1l5 5 5-5' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1l5 5 5-5' fill='none' stroke='%2355565A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>");
   background-repeat: no-repeat;
   background-position: right 0.75rem center;
   padding-right: 2.25rem;
@@ -52,7 +119,8 @@ html.np-mobile .np-desktop-root {
 
 /* Borde con gradiente animado (v1.8.3): la sección está activa y
    procesando (p. ej. «Quitar fondo» con la casilla activada). El fondo
-   interior queda blanco; el gradiente solo vive en el borde. */
+   interior es el de la sección (#F3F3F6); el gradiente solo vive en el
+   borde. */
 @keyframes np-border-flow {
   0% { background-position: 0% 50%; }
   50% { background-position: 100% 50%; }
@@ -61,7 +129,7 @@ html.np-mobile .np-desktop-root {
 .np-active-border {
   border: 2px solid transparent;
   background:
-    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(#f3f3f6, #f3f3f6) padding-box,
     linear-gradient(90deg, #06b6d4, #8b5cf6, #f59e0b, #ec4899, #06b6d4) border-box;
   background-size: 100% 100%, 300% 100%;
   animation: np-border-flow 3s linear infinite;
@@ -72,7 +140,8 @@ html.np-mobile .np-desktop-root {
    mostrar que se habilitó un check en cada una. v1.8.4: anillo VIOLETA
    de 6 px (antes cian de 4 px) para que se distinga del borde cian de
    selección (border-cyan-600 + ring-2 ring-cyan-300) y se vea en
-   capturas; el violeta sigue el degradado azul→violeta del interruptor. */
+   capturas; el violeta sigue el degradado azul→violeta del interruptor.
+   v1.8.9: el anillo pasa al índigo #4F44E1 del lenguaje Stitch Loop. */
 /* (El pulso de metadatos se anima con la Web Animations API desde
    ImageList.tsx, v1.8.8; la antigua clase .np-meta-pulse se quitó porque
    su reinicio por clase no era fiable: ver el comentario del efecto.) */

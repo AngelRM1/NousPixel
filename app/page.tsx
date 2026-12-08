@@ -156,7 +156,7 @@ function MobileSection({
   children: React.ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <section className="overflow-hidden rounded-3xl border border-np-line bg-np-panel shadow-soft">
       <button
         type="button"
         onClick={onToggle}
@@ -164,19 +164,19 @@ function MobileSection({
         title={`Mostrar u ocultar la sección ${title}`}
         className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
       >
-        <span className="text-base font-bold text-slate-900">{title}</span>
+        <span className="np-label text-np-ink">{title}</span>
         <span className="flex shrink-0 items-center gap-2">
           {badge && (
-            <span className="rounded-full bg-cyan-100 px-2 py-0.5 text-xs font-bold text-cyan-800">
+            <span className="rounded-full bg-np-lavender-mid px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-np-indigo">
               {badge}
             </span>
           )}
-          <span className="text-lg leading-none text-slate-500" aria-hidden>
+          <span className="text-lg leading-none text-np-muted" aria-hidden>
             {open ? "▾" : "▸"}
           </span>
         </span>
       </button>
-      {open && <div className="border-t border-slate-100">{children}</div>}
+      {open && <div className="border-t border-np-line">{children}</div>}
     </section>
   );
 }
@@ -1557,19 +1557,19 @@ export default function Home() {
   const failedItems = items.filter((i) => i.status === "error");
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-slate-100">
+    <div className="flex h-dvh flex-col overflow-hidden bg-np-page">
       {/* Barra superior compacta */}
-      <header className="z-40 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-3 backdrop-blur sm:px-4">
+      <header className="z-40 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-np-line bg-np-bar/90 px-3 backdrop-blur sm:px-4">
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-xl" aria-hidden>
             🖼️
           </span>
-          <h1 className="truncate text-lg font-extrabold tracking-tight text-slate-900">NousPixel</h1>
-          <span className="hidden truncate text-xs font-semibold text-cyan-700 sm:block">
+          <h1 className="truncate text-lg font-extrabold tracking-tight text-np-ink">NousPixel</h1>
+          <span className="hidden truncate text-xs font-semibold text-np-indigo sm:block">
             por NousLogic · «La razón ordena el cosmos»
           </span>
         </div>
-        <p className="hidden shrink-0 text-xs text-slate-500 md:block">
+        <p className="hidden shrink-0 text-xs text-np-muted md:block">
           100% en tu navegador · sin subir nada · máx. 30 imágenes · 25 MB por imagen
         </p>
       </header>
@@ -1595,8 +1595,8 @@ export default function Home() {
               <span className="text-6xl" aria-hidden>
                 🖼️
               </span>
-              <p className="text-xl font-bold text-slate-800">Tu vista previa aparecerá aquí</p>
-              <p className="max-w-md text-sm text-slate-500">
+              <p className="text-xl font-bold text-np-ink">Tu vista previa aparecerá aquí</p>
+              <p className="max-w-md text-sm text-np-muted">
                 Carga una o varias imágenes desde el panel de la izquierda (o arrástralas
                 hasta aquí) y verás el antes y el después con tus ajustes en tiempo real.
               </p>
@@ -1604,7 +1604,7 @@ export default function Home() {
                 type="button"
                 onClick={() => setLeftOpen(true)}
                 title="Abrir panel de imágenes"
-                className="rounded-xl bg-cyan-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-cyan-700 lg:hidden"
+                className="np-btn-primary lg:hidden"
               >
                 🖼 Imágenes
               </button>
@@ -1664,7 +1664,7 @@ export default function Home() {
         {/* Panel izquierdo flotante: adjuntar imágenes */}
         <aside
           aria-label="Panel de imágenes"
-          className={`fixed top-[60px] bottom-3 left-3 z-30 flex w-[min(340px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/90 shadow-xl backdrop-blur transition-transform duration-300 ${
+          className={`fixed top-[60px] bottom-3 left-3 z-30 flex w-[min(340px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl border border-np-line bg-np-panel/90 shadow-soft backdrop-blur transition-transform duration-300 ${
             leftOpen ? "translate-x-0" : "-translate-x-[calc(100%+1rem)]"
           }`}
         >
@@ -1717,7 +1717,7 @@ export default function Home() {
         {/* Panel derecho flotante: configuraciones */}
         <aside
           aria-label="Panel de ajustes"
-          className={`fixed top-[60px] bottom-3 right-3 z-30 flex w-[min(340px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/90 shadow-xl backdrop-blur transition-transform duration-300 ${
+          className={`fixed top-[60px] bottom-3 right-3 z-30 flex w-[min(340px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl border border-np-line bg-np-panel/90 shadow-soft backdrop-blur transition-transform duration-300 ${
             rightOpen ? "translate-x-0" : "translate-x-[calc(100%+1rem)]"
           }`}
         >
@@ -1748,7 +1748,7 @@ export default function Home() {
           <button
             type="button"
             onClick={() => setLeftOpen(true)}
-            className="fixed top-1/2 left-0 z-30 hidden -translate-y-1/2 rounded-r-xl bg-white/90 px-2 py-4 text-sm font-bold text-cyan-700 shadow-lg ring-1 ring-slate-200 backdrop-blur hover:bg-white lg:block"
+            className="fixed top-1/2 left-0 z-30 hidden -translate-y-1/2 rounded-r-full bg-np-bar/90 px-2 py-4 text-sm font-bold text-np-indigo shadow-soft ring-1 ring-np-line backdrop-blur hover:bg-np-bar lg:block"
             aria-label="Abrir panel de imágenes"
             title="Abrir panel de imágenes"
           >
@@ -1759,7 +1759,7 @@ export default function Home() {
           <button
             type="button"
             onClick={() => setRightOpen(true)}
-            className="fixed top-1/2 right-0 z-30 hidden -translate-y-1/2 rounded-l-xl bg-white/90 px-2 py-4 text-sm font-bold text-cyan-700 shadow-lg ring-1 ring-slate-200 backdrop-blur hover:bg-white lg:block"
+            className="fixed top-1/2 right-0 z-30 hidden -translate-y-1/2 rounded-l-full bg-np-bar/90 px-2 py-4 text-sm font-bold text-np-indigo shadow-soft ring-1 ring-np-line backdrop-blur hover:bg-np-bar lg:block"
             aria-label="Abrir panel de ajustes"
             title="Abrir panel de ajustes"
           >
@@ -1773,7 +1773,7 @@ export default function Home() {
             type="button"
             onClick={() => setLeftOpen(true)}
             title="Abrir panel de imágenes"
-            className="fixed bottom-4 left-4 z-30 rounded-full bg-cyan-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg hover:bg-cyan-700 lg:hidden"
+            className="fixed bottom-4 left-4 z-30 np-btn-primary lg:hidden"
           >
             🖼 Imágenes
           </button>
@@ -1783,12 +1783,23 @@ export default function Home() {
             type="button"
             onClick={() => setRightOpen(true)}
             title="Abrir panel de ajustes"
-            className="fixed bottom-4 right-4 z-30 rounded-full bg-cyan-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg hover:bg-cyan-700 lg:hidden"
+            className="fixed bottom-4 right-4 z-30 np-btn-primary lg:hidden"
           >
             ⚙ Ajustes
           </button>
         )}
         </div>
+      )}
+
+      {/* Pie Stitch Loop (v1.8.9): banda negra de ancho completo con el
+          texto actual. Solo escritorio: en móvil el pie vive dentro del
+          acordeón (misma banda, mismo texto). */}
+      {!isMobile && (
+        <footer className="flex shrink-0 items-center justify-center bg-np-ink px-4 py-2">
+          <p className="np-label text-center text-white/70">
+            Tus imágenes nunca salen de tu dispositivo · NousPixel por NousLogic
+          </p>
+        </footer>
       )}
 
       {isMobile && (
@@ -1882,7 +1893,7 @@ export default function Home() {
                 onToggle={() => toggleMobile("preview")}
               >
                 {items.length === 0 ? (
-                  <p className="px-4 py-4 text-sm text-slate-500">
+                  <p className="px-4 py-4 text-sm text-np-muted">
                     Carga imágenes en «Tus imágenes» y aquí verás el antes y el
                     después con tus ajustes en tiempo real.
                   </p>
@@ -1922,14 +1933,14 @@ export default function Home() {
                 )}
               </MobileSection>
 
-              <p className="pb-2 text-center text-xs text-slate-400">
+              <p className="np-label rounded-full bg-np-ink px-4 py-2 text-center text-white/70">
                 Tus imágenes nunca salen de tu dispositivo · NousPixel por NousLogic
               </p>
             </div>
           </div>
 
           {items.length > 0 && (
-            <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-3 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.08)] backdrop-blur">
+            <div className="fixed inset-x-0 bottom-0 z-40 border-t border-np-line bg-np-bar/95 px-3 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(14,13,19,0.06)] backdrop-blur">
               <div className="mx-auto flex max-w-2xl gap-2">
                 <button
                   type="button"
@@ -1944,7 +1955,7 @@ export default function Home() {
                     (batchSummary.candidates.length > 0 && batchSummary.blocked)
                   }
                   title="Iniciar el procesado o volver a procesar con los ajustes actuales"
-                  className="flex-1 rounded-xl bg-cyan-600 px-6 py-3 text-base font-bold text-white shadow hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex-1 np-btn-hero disabled:cursor-not-allowed"
                 >
                   {processing
                     ? settings.removeBackground
@@ -1959,7 +1970,7 @@ export default function Home() {
                   onClick={handleDownload}
                   disabled={processing || readyCount === 0}
                   title="Descargar las imágenes procesadas"
-                  className="rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="np-btn-secondary py-3 disabled:cursor-not-allowed"
                 >
                   ⬇ Descargar{readyCount > 0 ? ` (${readyCount})` : ""}
                 </button>
@@ -1983,48 +1994,48 @@ export default function Home() {
             aria-modal="true"
             aria-label={`Metadatos de ${item.file.name}`}
           >
-            <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl">
+            <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-np-bar p-4 shadow-soft">
               <div className="flex items-start justify-between gap-2">
-                <h2 className="text-base font-bold text-slate-900">🏷️ Metadatos</h2>
+                <h2 className="np-label text-np-ink">🏷️ Metadatos</h2>
                 <button
                   type="button"
                   onClick={() => setMetadataModal(null)}
-                  className="shrink-0 rounded-lg px-2 py-1 text-sm font-bold text-slate-500 hover:bg-slate-100"
+                  className="shrink-0 rounded-full px-2 py-1 text-sm font-bold text-np-muted hover:bg-np-bar"
                   aria-label="Cerrar metadatos"
                   title="Cerrar metadatos"
                 >
                   ✕ Cerrar
                 </button>
               </div>
-              <p className="mt-1 truncate text-sm font-semibold text-slate-700">{item.file.name}</p>
-              <dl className="mt-3 space-y-2 text-sm text-slate-700">
+              <p className="mt-1 truncate text-sm font-semibold text-np-body">{item.file.name}</p>
+              <dl className="mt-3 space-y-2 text-sm text-np-body">
                 <div className="flex justify-between gap-2">
-                  <dt className="font-semibold">Dimensiones</dt>
+                  <dt className="np-label">Dimensiones</dt>
                   <dd>{info.width > 0 ? `${info.width} × ${info.height} px` : "sin dimensiones"}</dd>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <dt className="font-semibold">Peso</dt>
+                  <dt className="np-label">Peso</dt>
                   <dd>{formatBytes(info.sizeBytes)}</dd>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <dt className="font-semibold">Formato</dt>
+                  <dt className="np-label">Formato</dt>
                   <dd>{info.format}</dd>
                 </div>
                 {!hideField("date") && info.date && (
                   <div className="flex justify-between gap-2">
-                    <dt className="font-semibold">Fecha</dt>
+                    <dt className="np-label">Fecha</dt>
                     <dd>{info.date}</dd>
                   </div>
                 )}
                 {!hideField("camera") && info.camera && (
                   <div className="flex justify-between gap-2">
-                    <dt className="font-semibold">Cámara</dt>
+                    <dt className="np-label">Cámara</dt>
                     <dd>{info.camera}</dd>
                   </div>
                 )}
                 {!hideField("gps") && info.gps && (
                   <div className="flex justify-between gap-2">
-                    <dt className="font-semibold">GPS</dt>
+                    <dt className="np-label">GPS</dt>
                     <dd>
                       {info.gps.lat.toFixed(5)}, {info.gps.lon.toFixed(5)}
                     </dd>
@@ -2032,23 +2043,23 @@ export default function Home() {
                 )}
                 {!hideField("other") && info.extra && Object.entries(info.extra).map(([k, v]) => (
                   <div key={k} className="flex justify-between gap-2">
-                    <dt className="font-semibold">{k}</dt>
+                    <dt className="np-label">{k}</dt>
                     <dd className="text-right">{v}</dd>
                   </div>
                 ))}
               </dl>
               {!info.hasExif && (
-                <p className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
+                <p className="mt-3 rounded-2xl bg-np-bar px-3 py-2 text-xs text-np-muted">
                   Sin datos EXIF: solo se muestra la información básica del archivo.
                 </p>
               )}
               {!hideField("gps") && info.gps && (
-                <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                <p className="mt-3 rounded-2xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
                   ⚠️ Esta foto incluye ubicación GPS. La salida nunca la lleva, pero ten
                   cuidado al compartir el original.
                 </p>
               )}
-              <p className="mt-3 text-xs text-slate-500">
+              <p className="mt-3 text-xs text-np-muted">
                 La salida nunca lleva metadatos: el lienzo regenera los píxeles sin copiar
                 los datos de la cámara.
               </p>
@@ -2065,12 +2076,12 @@ export default function Home() {
           aria-modal="true"
           aria-label="Apoya NousPixel"
         >
-          <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl">
+          <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-np-bar p-4 shadow-soft">
             <div className="flex justify-end">
               <button
                 type="button"
                 onClick={() => setShowDonations(false)}
-                className="rounded-lg px-2 py-1 text-sm font-bold text-slate-500 hover:bg-slate-100"
+                className="rounded-full px-2 py-1 text-sm font-bold text-np-muted hover:bg-np-bar"
                 aria-label="Cerrar donaciones"
                 title="Cerrar donaciones"
               >

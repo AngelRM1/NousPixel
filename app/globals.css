@@ -73,13 +73,9 @@ html.np-mobile .np-desktop-root {
    de 6 px (antes cian de 4 px) para que se distinga del borde cian de
    selección (border-cyan-600 + ring-2 ring-cyan-300) y se vea en
    capturas; el violeta sigue el degradado azul→violeta del interruptor. */
-@keyframes np-meta-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0); }
-  50% { box-shadow: 0 0 0 6px rgba(139, 92, 246, 0.6); }
-}
-.np-meta-pulse {
-  animation: np-meta-pulse 0.9s ease-in-out 3;
-}
+/* (El pulso de metadatos se anima con la Web Animations API desde
+   ImageList.tsx, v1.8.8; la antigua clase .np-meta-pulse se quitó porque
+   su reinicio por clase no era fiable: ver el comentario del efecto.) */
 
 /* Interruptor en píldora con borde en degradado azul→violeta (diseño del
    usuario, v1.8.3): la píldora y la perilla llevan el borde en degradado

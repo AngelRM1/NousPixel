@@ -87,23 +87,34 @@ const CROP_ASPECT: Record<Exclude<CropRatio, "original">, number> = {
   "3:2": 3 / 2,
 };
 
-/** Recorte centrado en la imagen original según la proporción pedida. */
+/**
+ * Recorte según la proporción pedida. Sin desplazamiento (offset null o
+ * {x:0,y:0}) es centrado; con desplazamiento (v1.8.3, botón «Mover» del
+ * preview) la ventana se mueve dentro del hueco sobrante: offset.x/y en
+ * -1..1, -1 = al borde inicial, 1 = al borde final. Se limita al hueco
+ * para no salirse de la imagen.
+ */
 function cropSource(
   originalWidth: number,
   originalHeight: number,
   crop: CropRatio,
+  offset?: { x: number; y: number } | null,
 ): { sx: number; sy: number; sw: number; sh: number } {
   if (crop === "original") return { sx: 0, sy: 0, sw: originalWidth, sh: originalHeight };
   const aspect = CROP_ASPECT[crop];
   const originalAspect = originalWidth / originalHeight;
+  const ox = Math.max(-1, Math.min(1, offset?.x ?? 0));
+  const oy = Math.max(-1, Math.min(1, offset?.y ?? 0));
   if (originalAspect > aspect) {
     // Sobran laterales: recortar ancho.
     const sw = Math.round(originalHeight * aspect);
-    return { sx: Math.round((originalWidth - sw) / 2), sy: 0, sw, sh: originalHeight };
+    const slack = originalWidth - sw;
+    return { sx: Math.round((slack / 2) * (1 + ox)), sy: 0, sw, sh: originalHeight };
   }
   // Sobra arriba/abajo: recortar alto.
   const sh = Math.round(originalWidth / aspect);
-  return { sx: 0, sy: Math.round((originalHeight - sh) / 2), sw: originalWidth, sh };
+  const slack = originalHeight - sh;
+  return { sx: 0, sy: Math.round((slack / 2) * (1 + oy)), sw: originalWidth, sh };
 }
 
 /**
@@ -119,7 +130,7 @@ export function sourceRect(item: ImageItem, settings: EditorSettings): { sx: num
     const sh = Math.max(1, Math.min(item.height - sy, Math.round(fc.h * item.height)));
     return { sx, sy, sw, sh };
   }
-  return cropSource(item.width, item.height, settings.crop);
+  return cropSource(item.width, item.height, settings.crop, item.cropOffset);
 }
 
 /** Dimensiones tras recorte y resolución, ANTES de rotar/enderezar. */
@@ -258,7 +269,7 @@ export async function checkOutputSupport(format: OutputFormat, item?: ImageItem)
   if (resolved === "original") return null;
   const concrete = resolved as ConcreteFormat;
   if (concrete === "gif") {
-    return "GIF no se puede generar desde el navegador (Canvas no codifica GIF). Elige PNG o WebP como salida.";
+    return "Si alguna imagen de entrada es GIF, dará error al procesar (Canvas no genera GIF). Elige PNG o WebP en ese caso.";
   }
   // ICO se codifica a mano (no depende de Canvas): siempre soportado.
   if (concrete === "png" || concrete === "jpeg" || concrete === "webp" || concrete === "ico") return null;
@@ -372,6 +383,100 @@ function applyPixelAdjustments(
 }
 
 /**
+ * Marca de agua (texto o logo) sobre el lienzo ya procesado.
+ * - Posición única (pad 12 px): un solo dibujo en la esquina elegida.
+ * - Rejilla (v1.8.3): con wm.grid.enabled, la marca se repite centrada
+ *   en cada celda de cols × rows sobre toda la imagen; la escala del
+ *   logo es entonces % del ancho de cada celda y la posición única no
+ *   se usa. La preview usa el mismo pipeline, así que la rejilla se ve
+ *   igual en preview y en salida.
+ */
+function drawWatermark(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  wm: import("./types").WatermarkSettings,
+  logo: HTMLCanvasElement | HTMLImageElement | null,
+): void {
+  if (!wm.enabled) return;
+  const pad = 12;
+  const alpha = Math.min(1, Math.max(0, wm.opacity));
+  const grid = wm.grid?.enabled === true;
+  const cols = Math.max(1, Math.min(10, wm.grid?.cols || 1));
+  const rows = Math.max(1, Math.min(10, wm.grid?.rows || 1));
+  if (wm.mode === "logo") {
+    // Logo: si no hay logo, no se dibuja nada (en silencio).
+    if (!logo) return;
+    const logoW0 = (logo as HTMLImageElement).naturalWidth || logo.width;
+    const logoH0 = (logo as HTMLImageElement).naturalHeight || logo.height;
+    if (logoW0 <= 0 || logoH0 <= 0) return;
+    const logoScale = Math.max(1, Math.min(100, wm.logoScale || 25));
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    if (grid) {
+      const cellW = width / cols;
+      const cellH = height / rows;
+      const dw = Math.max(1, Math.round((cellW * logoScale) / 100));
+      const dh = Math.max(1, Math.round((dw * logoH0) / logoW0));
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const x = Math.round(c * cellW + (cellW - dw) / 2);
+          const y = Math.round(r * cellH + (cellH - dh) / 2);
+          ctx.drawImage(logo, x, y, dw, dh);
+        }
+      }
+      ctx.restore();
+      return;
+    }
+    const dw = Math.max(1, Math.round((width * logoScale) / 100));
+    const dh = Math.max(1, Math.round((dw * logoH0) / logoW0));
+    let x = pad;
+    let y = height - pad - dh;
+    if (wm.position === "sup-izq") { x = pad; y = pad; }
+    if (wm.position === "sup-der") { x = width - pad - dw; y = pad; }
+    if (wm.position === "inf-izq") { x = pad; y = height - pad - dh; }
+    if (wm.position === "inf-der") { x = width - pad - dw; y = height - pad - dh; }
+    if (wm.position === "centro") { x = Math.round((width - dw) / 2); y = Math.round((height - dh) / 2); }
+    ctx.drawImage(logo, x, y, dw, dh);
+    ctx.restore();
+    return;
+  }
+  // Modo texto.
+  if (!wm.text.trim()) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = `bold ${wm.size}px sans-serif`;
+  ctx.fillStyle = "#ffffff";
+  ctx.strokeStyle = "rgba(0,0,0,0.6)";
+  ctx.lineWidth = 3;
+  const textWidth = ctx.measureText(wm.text).width;
+  if (grid) {
+    const cellW = width / cols;
+    const cellH = height / rows;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const x = c * cellW + (cellW - textWidth) / 2;
+        const y = r * cellH + cellH / 2 + wm.size / 2;
+        ctx.strokeText(wm.text, x, y);
+        ctx.fillText(wm.text, x, y);
+      }
+    }
+    ctx.restore();
+    return;
+  }
+  let x = pad;
+  let y = height - pad;
+  if (wm.position === "sup-izq") { x = pad; y = pad + wm.size; }
+  if (wm.position === "sup-der") { x = width - pad - textWidth; y = pad + wm.size; }
+  if (wm.position === "inf-izq") { x = pad; y = height - pad; }
+  if (wm.position === "inf-der") { x = width - pad - textWidth; y = height - pad; }
+  if (wm.position === "centro") { x = (width - textWidth) / 2; y = height / 2 + wm.size / 2; }
+  ctx.strokeText(wm.text, x, y);
+  ctx.fillText(wm.text, x, y);
+  ctx.restore();
+}
+
+/**
  * Procesa UNA imagen según la configuración.
  * Limitaciones reales de Canvas (no es un fallo de esta app):
  * - GIF: ningún navegador actual codifica GIF desde canvas.
@@ -472,56 +577,9 @@ export async function processImage(
     // de la marca de agua (sobre el lienzo principal).
     applyPixelAdjustments(ctx, width, height, settings);
 
-    // Marca de agua (texto o logo, solo si está activada).
-    const wm = settings.watermark;
-    if (wm.enabled) {
-      if (wm.mode === "logo") {
-        // Logo: si no hay logo, no se dibuja nada (en silencio).
-        const logo = extra?.watermarkLogo ?? null;
-        if (logo) {
-          const logoW0 =
-            (logo as HTMLImageElement).naturalWidth || logo.width;
-          const logoH0 =
-            (logo as HTMLImageElement).naturalHeight || logo.height;
-          if (logoW0 > 0 && logoH0 > 0) {
-            const pad = 12;
-            const logoScale = Math.max(1, Math.min(100, wm.logoScale || 25));
-            const dw = Math.max(1, Math.round((width * logoScale) / 100));
-            const dh = Math.max(1, Math.round((dw * logoH0) / logoW0));
-            let x = pad;
-            let y = height - pad - dh;
-            if (wm.position === "sup-izq") { x = pad; y = pad; }
-            if (wm.position === "sup-der") { x = width - pad - dw; y = pad; }
-            if (wm.position === "inf-izq") { x = pad; y = height - pad - dh; }
-            if (wm.position === "inf-der") { x = width - pad - dw; y = height - pad - dh; }
-            if (wm.position === "centro") { x = Math.round((width - dw) / 2); y = Math.round((height - dh) / 2); }
-            ctx.save();
-            ctx.globalAlpha = Math.min(1, Math.max(0, wm.opacity));
-            ctx.drawImage(logo, x, y, dw, dh);
-            ctx.restore();
-          }
-        }
-      } else if (wm.text.trim()) {
-      const pad = 12;
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, Math.max(0, wm.opacity));
-      ctx.font = `bold ${wm.size}px sans-serif`;
-      ctx.fillStyle = "#ffffff";
-      ctx.strokeStyle = "rgba(0,0,0,0.6)";
-      ctx.lineWidth = 3;
-      const textWidth = ctx.measureText(wm.text).width;
-      let x = pad;
-      let y = height - pad;
-      if (wm.position === "sup-izq") { x = pad; y = pad + wm.size; }
-      if (wm.position === "sup-der") { x = width - pad - textWidth; y = pad + wm.size; }
-      if (wm.position === "inf-izq") { x = pad; y = height - pad; }
-      if (wm.position === "inf-der") { x = width - pad - textWidth; y = height - pad; }
-      if (wm.position === "centro") { x = (width - textWidth) / 2; y = height / 2 + wm.size / 2; }
-      ctx.strokeText(wm.text, x, y);
-      ctx.fillText(wm.text, x, y);
-      ctx.restore();
-      }
-    }
+    // Marca de agua (texto o logo, solo si está activada; con rejilla
+    // se repite en celdas sobre toda la imagen).
+    drawWatermark(ctx, width, height, settings.watermark, extra?.watermarkLogo ?? null);
 
     // --- Post-proceso: fondo de color, encajar en cuadrado y marco ---
     let finalCanvas = canvas;
@@ -532,7 +590,7 @@ export async function processImage(
       finalCanvas = fitToSquare(finalCanvas, settings);
     }
     if (settings.frame.enabled) {
-      finalCanvas = applyFrame(finalCanvas, settings, format);
+      finalCanvas = applyFrame(finalCanvas, settings);
     }
 
     // --- Codificación ---
@@ -577,7 +635,7 @@ export async function processImage(
     if (format !== "ico" && blob.type !== mime) {
       if (format === "gif") {
         throw new Error(
-          "GIF no se puede generar desde el navegador (Canvas no codifica GIF). Elige PNG o WebP como salida.",
+          "Si alguna imagen de entrada es GIF, dará error al procesar (Canvas no genera GIF). Elige PNG o WebP en ese caso.",
         );
       }
       if (format === "avif") {
@@ -756,11 +814,15 @@ export function applyBlur(
   return result;
 }
 
-/** Marco y esquinas redondeadas sobre la imagen ya procesada. */
+/** Marco y esquinas redondeadas sobre la imagen ya procesada.
+ * v1.8.3: el radio se aplica SOLO al borde (el trazo), nunca a la
+ * imagen: antes se recortaba todo el lienzo con roundRect+clip y la
+ * imagen quedaba con las esquinas redondeadas. Ahora la imagen se
+ * dibuja rectangular y completa, y solo el trazo del marco sigue un
+ * rectángulo redondeado. */
 function applyFrame(
   source: HTMLCanvasElement,
   settings: EditorSettings,
-  format: ConcreteFormat,
 ): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = source.width;
@@ -768,28 +830,26 @@ function applyFrame(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("No se pudo crear el lienzo de dibujo en este navegador.");
   const fr = settings.frame;
-  // Con JPG las esquinas redondeadas dejan ver el fondo: se rellena con
-  // el color de fondo elegido (blanco por defecto).
-  if (format === "jpeg") {
-    ctx.fillStyle = settings.backgroundColor || "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-  }
-  ctx.save();
-  if (fr.radius > 0 && typeof ctx.roundRect === "function") {
-    ctx.beginPath();
-    ctx.roundRect(
-      0, 0, canvas.width, canvas.height,
-      Math.min(fr.radius, canvas.width / 2, canvas.height / 2),
-    );
-    ctx.clip();
-  }
+  // La imagen se dibuja rectangular y completa, sin recorte.
   ctx.drawImage(source, 0, 0);
-  ctx.restore();
   if (fr.width > 0) {
     ctx.save();
     ctx.strokeStyle = fr.color;
     ctx.lineWidth = fr.width;
-    ctx.strokeRect(fr.width / 2, fr.width / 2, canvas.width - fr.width, canvas.height - fr.width);
+    const inset = fr.width / 2;
+    const w = canvas.width - fr.width;
+    const h = canvas.height - fr.width;
+    const radius = Math.max(
+      0,
+      Math.min(fr.radius, w / 2, h / 2),
+    );
+    ctx.beginPath();
+    if (radius > 0 && typeof ctx.roundRect === "function") {
+      ctx.roundRect(inset, inset, w, h, radius);
+    } else {
+      ctx.rect(inset, inset, w, h);
+    }
+    ctx.stroke();
     ctx.restore();
   }
   return canvas;

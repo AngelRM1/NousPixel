@@ -35,7 +35,7 @@
 
 import { downloadWithProgress } from "./backgroundRemoval";
 
-export type EraseEngine = "opencv" | "lama";
+export type EraseEngine = "opencv" | "lama" | "off";
 
 /** OpenCV.js 4.10.0, servido desde el propio despliegue. */
 export const OPENCV_SIZE_LABEL = "~10 MB";

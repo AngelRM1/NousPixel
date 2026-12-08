@@ -72,6 +72,10 @@ export interface WatermarkSettings {
   position: WatermarkPosition;
   /** Escala del logo como % del ancho de la imagen (solo modo logo). */
   logoScale: number;
+  /** Rejilla (v1.8.3): repite la marca en cols × rows celdas sobre toda
+      la imagen, centrada en cada celda. En rejilla, la posición única no
+      se usa; la escala del logo es % del ancho de cada celda. */
+  grid: { enabled: boolean; cols: number; rows: number };
 }
 
 export type SequenceType = "numerico" | "alfabetico" | "romano";
@@ -79,7 +83,7 @@ export type SequenceType = "numerico" | "alfabetico" | "romano";
 export interface RenameSettings {
   enabled: boolean; // false = se conserva el nombre original
   baseName: string;
-  separator: "-" | "_";
+  separator: "-" | "_" | "." | "";
   sequence: SequenceType;
   /** Texto tal cual lo escribe el usuario: "222", "C", "V", "1"... */
   start: string;
@@ -211,7 +215,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   flipV: false,
   filter: "none",
   crop: "original",
-  watermark: { enabled: false, mode: "texto", text: "", opacity: 0.6, size: 24, position: "inf-der", logoScale: 25 },
+  watermark: { enabled: false, mode: "texto", text: "", opacity: 0.6, size: 24, position: "inf-der", logoScale: 25, grid: { enabled: false, cols: 3, rows: 3 } },
   backgroundColor: "#ffffff",
   removeBackground: false,
   bgFillColor: null,
@@ -295,6 +299,14 @@ export interface ImageItem {
    * proporción de recorte. null = sin recorte libre.
    */
   freeCrop?: { x: number; y: number; w: number; h: number } | null;
+  /**
+   * Desplazamiento del recorte por proporción (v1.8.3): fracción del
+   * hueco sobrante, -1 = al borde inicial, 0 = centrado, 1 = al borde
+   * final. Solo tiene efecto cuando hay recorte por proporción y sobra
+   * espacio en ese eje; el recorte libre tiene prioridad y lo ignora.
+   * null = centrado.
+   */
+  cropOffset?: { x: number; y: number } | null;
   /**
    * Alcance «Seleccionadas» de Metadatos: true = esta imagen entra en la
    * limpieza de metadatos. Solo se usa cuando settings.metadata.scope es

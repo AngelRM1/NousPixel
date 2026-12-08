@@ -1401,6 +1401,33 @@ export default function Home() {
       currentItemStartRef.current = Date.now();
       lastProgressRef.current = Date.now();
 
+      // Dar al navegador un respiro para PINTAR el estado «procesando»
+      // antes de que la inferencia de quitar fondo bloquee el hilo
+      // principal durante segundos (v1.8.6): sin esta pausa, el render de
+      // React con processing=true queda en cola detrás de la cadena de
+      // microtareas del lote y la primera inferencia ONNX (`sess.run`,
+      // síncrona en el hilo principal) impide que el navegador pinte
+      // ningún fotograma con el lote en marcha — el compositor sigue
+      // mostrando el fotograma anterior al lote y el borde con gradiente
+      // (que sí está en el DOM) nunca se ve. Dos requestAnimationFrame
+      // garantizan un pintado (el segundo rAF solo dispara tras un
+      // fotograma), con un tope de 500 ms por si la pestaña está oculta y
+      // rAF no dispara. Sin esto, las revisiones v1.8.4/v1.8.5 y el
+      // muestreo por DOM solo capturaron fotogramas en reposo (borde cian
+      // 1 px). Una vez pintado, ese fotograma con el borde en gradiente
+      // queda visible durante toda la inferencia.
+      await new Promise<void>((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (!done) {
+            done = true;
+            resolve();
+          }
+        };
+        setTimeout(finish, 500);
+        requestAnimationFrame(() => requestAnimationFrame(finish));
+      });
+
       let cancelled = false;
       // Resultados de ESTE lote (para el historial): nombre, blob y tamaño.
       const doneResults: { name: string; blob: Blob; width: number; height: number }[] = [];

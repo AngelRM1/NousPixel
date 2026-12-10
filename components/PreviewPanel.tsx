@@ -558,7 +558,7 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
                 disabled={eraseActive || cropActive || blurActive || moveActive}
                 title={eraseActive || cropActive || blurActive || moveActive ? "Mientras editas sobre la imagen original se muestra solo esa vista" : title}
                 aria-pressed={mode === value}
-                className={`rounded-full px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`rounded-full px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed ${
                   mode === value
                     ? "bg-np-indigo text-white"
                     : "np-btn-secondary"
@@ -573,7 +573,7 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
               disabled={eraseActive || processing || blurActive || moveActive}
               title="Arrastra sobre la imagen original para recortar justo esa zona (por imagen)"
               aria-pressed={cropActive}
-              className={`rounded-full px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`rounded-full px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed ${
                 cropActive
                   ? "bg-np-indigo text-white"
                   : "np-btn-secondary"
@@ -598,7 +598,7 @@ export default function PreviewPanel({ items, selectedId, onSelect, settings, pr
                     : "Arrastra la imagen para desplazar la zona del recorte por proporción"
               }
               aria-pressed={moveActive}
-              className={`rounded-full px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`rounded-full px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed ${
                 moveActive
                   ? "bg-np-indigo text-white"
                   : "np-btn-secondary"

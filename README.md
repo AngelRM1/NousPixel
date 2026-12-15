@@ -2,6 +2,8 @@
 
 *por NousLogic — «La razón ordena el cosmos».*
 
+**Versión actual: v1.8.10** · Úsalo en línea: https://utilidades.nouslogic.xyz/nouspixel · Información: https://utilidades.nouslogic.xyz/nouspixel/acerca-de
+
 **NousPixel** es un editor de imágenes **100 % en el navegador**: convierte el
 formato, cambia la resolución y comprime una o varias imágenes, y descarga el
 resultado (archivo directo si es una sola imagen, ZIP si son varias).
